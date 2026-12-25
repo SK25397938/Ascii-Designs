@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Surf</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+p{color:#9fc;font:16px monospace;padding:24px}
+button{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  background:#000c;color:#cfe;border:1px solid #6bb;font:14px monospace;padding:10px 14px;cursor:pointer}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Animated ASCII art of waves washing onto a beach"></canvas>
+<button id="snd" type="button">Unmute sound</button>
+<script>
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', {antialias:false});
+const fail = m => document.body.innerHTML = '<p>' + m + '</p>';
+
+const VS = `#version 300 es
+void main(){
+  vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2);
+  gl_Position = vec4(p*2.0-1.0, 0, 1);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 res, cell;
+uniform float time, day;   // day: 0 midnight, .25 sunrise, .5 noon, .75 sunset
+uniform sampler2D atlas, deco;
+out vec4 col;
+
+float hash(vec2 p){
+  vec3 q = fract(vec3(p.xyx)*.1031);
+  q += dot(q, q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+             mix(hash(i+vec2(0,1)), hash(i+1.0), f.x), f.y);
+}
+float fbm(vec2 p){
+  float v = 0.0, a = .5;
+  for(int i=0;i<5;i++){ v += a*noise(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; }
+  return v;
+}
+// fast run up the beach, slow drain back
+float swash(float t){
+  float x = fract(t);
+  return x < .38 ? smoothstep(0.0,.38,x) : 1.0 - smoothstep(.38,1.0,x);
+}
+// cell walls of a drifting Voronoi pattern: the webbing between bubbles
+float web(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 g = vec2(x,y);
+    vec2 o = vec2(hash(i+g), hash(i+g+19.19));
+    o = .5 + .4*sin(time*.55 + 6.2831*o);
+    float r = length(g+o-f);
+    if(r < d1){ d2 = d1; d1 = r; } else if(r < d2) d2 = r;
+  }
+  return 1.0 - smoothstep(.02,.34, d2-d1);
+}
+// ragged edge of a wave, varying only along the shore
+float ragged(float x, float seed){
+  return (fbm(vec2(x*3.0+seed, time*.10))-.5)*.17
+       + (fbm(vec2(x*11.0-seed, time*.22))-.5)*.065;
+}
+
+// glyph ids: 0 space, 1 dot, 2 colon, 3 dash, 4 plus, 5 star, 6 o,
+// 7 x, 8 percent, 9 zero, 10 eight, 11 at, 12 hash, 13 i
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+  vec2 id = floor(px/cell);
+  vec2 uv = fract(px/cell);
+  vec2 c = (id+.5)*cell;
+  float m = min(res.x, res.y);
+  float H = res.y/m;                  // screen height in short-side units
+  vec2 p = vec2(c.x - .5*res.x, c.y)/m;   // x along the shore, y downward
+
+  // the sea is at the top; the water moves straight down the screen and back
+  float shore = .60*H;
+  float amp = min(.50, .30*H);
+  float phase = time/8.0 + (noise(vec2(p.x*1.6, 3.0))-.5)*.07;
+  float s = swash(phase);
+  float bend = ragged(p.x, 0.0);
+  float front = shore + amp*(s-.45) + bend;
+  float back = front - p.y;           // positive inside the water
+
+  // foam pattern rides with the wave, so it travels down and back with it
+  vec2 q = vec2(p.x, back);
+  q += .055*(vec2(fbm(p*8.0+time*.12), fbm(p*8.0-time*.10))-.5);
+  float big = web(q*vec2(13.0,16.0));
+  float fine = web(q*vec2(31.0,35.0)+7.0);
+  float clump = fbm(q*vec2(9.0,12.0));
+
+  float foam = 0.0;
+  float width = .09 + .17*s;
+  if(back > 0.0){
+    float age = back/width;           // 0 at the leading edge
+    float body = 1.0 - smoothstep(.55,1.35, age + (clump-.5)*.9);
+    float holes = smoothstep(.40,.68, max(big, fine*.7) + (clump-.5)*1.1 + .34*(1.0-age*2.4));
+    float torn = smoothstep(.30,.46, fbm(q*vec2(17.0,21.0)+4.0));
+    holes *= mix(torn, 1.0, 1.0-smoothstep(.0,.22,age));
+    foam = body*holes;
+    foam = max(foam, (1.0 - smoothstep(.010,.030,back))*step(.30,clump));
+  }
+
+  // two breakers rolling in from the open sea
+  for(int i=0;i<2;i++){
+    float k = fract(time/8.0 + .30 + float(i)*.5);
+    float y = mix(-.06, shore - amp*.35, k) + ragged(p.x, 11.0+float(i)*7.0)*.9;
+    float b = y - p.y;                // positive behind the crest
+    float life = smoothstep(.0,.35,k)*(1.0 - smoothstep(.80,1.0,k));
+    if(b > 0.0 && back > 0.0){
+      float crest = exp(-b*(34.0 - 16.0*k));
+      float broken = smoothstep(.34,.62, fbm(vec2(p.x*5.0+float(i)*9.0, time*.15)));
+      float wv = web(vec2(p.x, b)*vec2(19.0,27.0) + float(i)*31.0);
+      foam = max(foam, crest*life*broken*(.45+.75*wv));
+    }
+  }
+
+  float h = hash(id), h2 = hash(id+57.3);
+  float g = 0.0;
+  vec3 ink = vec3(0), bg = vec3(0);
+
+  if(back > 0.0){
+    // water: clear turquoise in the shallows, darkening out to sea
+    float deep = smoothstep(.06,.60,back);
+    float streak = fbm(vec2(p.x*6.0 + time*.08, p.y*30.0 - time*.55) + bend*5.0);
+    float swell = smoothstep(.30,.75, fbm(vec2(p.x*2.5, p.y*9.0 - time*.45)));
+    float caust = web(vec2(p.x*15.0, back*22.0) + fbm(p*5.0+time*.2)*1.6);
+    float shallow = exp(-back*6.0);
+    g = h < .72 ? 3.0 : h < .86 ? 2.0 : 1.0;
+    ink = mix(vec3(.12,.48,.50), vec3(.05,.20,.27), deep)*(.30+1.1*swell)*(.6+.8*h2);
+    float light = shallow*(caust*.85 + smoothstep(.45,.70,streak)*.6);
+    if(light > .22){
+      g = h < .22 ? 4.0 : h < .42 ? 7.0 : h < .62 ? 6.0 : h < .72 ? 13.0 : h < .85 ? 2.0 : 3.0;
+      ink = mix(ink, vec3(.26,.84,.76), min(1.0, light*1.25));
+    }
+    float ridge = pow(.5+.5*sin((p.y + ragged(p.x,5.0)*.8)*34.0 - time*2.4), 6.0)
+                * smoothstep(.40,.68, fbm(vec2(p.x*4.0, p.y*7.0 - time*.5)))*smoothstep(.08,.25,back);
+    if(ridge > .18){
+      g = h < .30 ? 7.0 : h < .50 ? 6.0 : h < .62 ? 4.0 : 3.0;
+      ink = mix(ink, vec3(.16,.55,.58), ridge);
+    }
+    bg = mix(vec3(.004,.050,.058), vec3(.001,.010,.022), deep)*(.6+.8*swell)
+       + vec3(.0,.055,.052)*shallow;
+  } else {
+    // sand: warm grain, brightest mid beach, fading to night
+    vec2 r = vec2((c.x/res.x - .5)*1.55, (c.y - shore - .13*m)/(res.y - shore + .10*m));
+    float fade = 1.0 - smoothstep(.55,1.15, length(r) + (fbm(p*6.0)-.5)*.35);
+    float glint = smoothstep(.45,.0, length(vec2(p.x+.05, p.y-shore-.14)));
+    g = h < .46 ? 1.0 : h < .74 ? 2.0 : h < .80 ? 4.0 : h < .84 ? 5.0 : h < .87 ? 6.0 : 0.0;
+    float twinkle = .75 + .25*sin(time*(1.0+h2*2.0) + h2*40.0);
+    ink = mix(vec3(.80,.52,.19), vec3(1.0,.93,.42), glint*h2)*(.48+.95*h2*h2)*fade*twinkle;
+    bg = vec3(.020,.011,.002)*fade;
+
+    // wet sand and dying bubbles where the last wave reached
+    float reach = shore + amp*.55 + bend;
+    float x = fract(phase);
+    float dry = smoothstep(.38,1.0,x);
+    float wet = x > .38 ? 1.0 - smoothstep(reach-.012, reach+.012, p.y) : 0.0;
+    wet *= 1.0 - dry*dry;
+    ink = mix(ink, ink*.42 + vec3(.02,.07,.08), wet);
+    bg = mix(bg, vec3(.006,.022,.026), wet);
+    float left = wet*(1.0-dry)*max(web(p*vec2(24.0,30.0)), 1.0-smoothstep(.0,.03,abs(reach-p.y)));
+    if(left > .45 && h2 > .30 + dry*.6){
+      g = h < .4 ? 6.0 : h < .7 ? 1.0 : 5.0;
+      ink = vec3(.62,.76,.74)*(1.0-dry*.6);
+    }
+  }
+
+  // crabs and shells: on the sand, faintly visible through shallow water
+  vec4 sp = texelFetch(deco, ivec2(id), 0);
+  if(sp.r < .99 && sp.b > .5 && back < .10){
+    int k = int(sp.g*255.0 + .5);
+    vec3 tint = k == 1 ? vec3(1.0,.36,.22) : k == 2 ? vec3(.98,.62,.66) :
+                k == 3 ? vec3(.96,.87,.68) : k == 4 ? vec3(1.0,.55,.20) : vec3(1.0);
+    g = floor(sp.r*255.0 + .5);
+    ink = back > 0.0 ? mix(tint, vec3(.15,.60,.62), .55)*(1.0 - back*5.0) : tint;
+    if(back <= 0.0) bg *= .5;
+  }
+
+  if(foam > .08){
+    float v = clamp(foam*.80 + h*.42 - .12, 0.0, 1.0);
+    g = v > .84 ? 11.0 : v > .72 ? 12.0 : v > .58 ? 10.0 : v > .46 ? 9.0 :
+        v > .36 ? 8.0 : v > .26 ? 6.0 : v > .17 ? 7.0 : 5.0;
+    // glyphs shimmer as the bubbles break
+    if(hash(id + floor(time*3.0 + h2*7.0)) > .93) g = h2 < .5 ? 6.0 : 10.0;
+    vec3 teal = vec3(.28,.76,.72), white = vec3(.95,.98,.97);
+    ink = mix(teal, white, smoothstep(.20,.62, foam))*(.82+.18*h2);
+    bg = max(bg, vec3(.050,.105,.108)*foam);
+  }
+
+  if(sp.r < .99 && sp.b < .5){
+    int k = int(sp.g*255.0 + .5);
+    g = floor(sp.r*255.0 + .5);
+    ink = k == 2 ? vec3(1.0,.60,.66) : k == 3 ? vec3(1.0,.88,.62) : vec3(1.0,.55,.20);
+    bg = vec3(.02,.05,.05);
+  }
+
+  // ---- light of the day ----
+  float sun = -cos(6.28318*day);
+  float night = 1.0 - smoothstep(-.45,.15, sun);
+  float noon = smoothstep(.15,.95, sun);
+  float gold = exp(-sun*sun*9.0);
+  vec3 goldTint = day < .5 ? vec3(1.30,.78,.80) : vec3(1.45,.70,.42);
+  vec3 light = mix(vec3(1.0), vec3(1.45,1.42,1.35), noon);
+  light = mix(light, goldTint, gold);
+  light = mix(light, vec3(.38,.52,.90), night);
+  ink *= light; bg *= light;
+  bool wave = foam > .08;
+  if(back > 0.0){
+    bg += noon*vec3(.004,.075,.095) + gold*(day < .5 ? vec3(.045,.014,.028) : vec3(.060,.020,.004));
+  } else {
+    bg += noon*vec3(.075,.050,.018) + gold*vec3(.030,.010,.004);
+  }
+
+  // moon path at night, low sun path at sunrise and sunset
+  float shine = max(night, gold);
+  if(back > 0.0 && !wave && shine > .02){
+    float depth = clamp(p.y/shore, 0.0, 1.0);
+    float axis = .17*(day < .5 ? 1.0 : -1.0)*(1.0-night) + .16*night;
+    float spread = .045 + .17*depth;
+    float dx = (p.x - axis + (noise(vec2(p.y*22.0, time*.9))-.5)*.07)/spread;
+    float path = exp(-dx*dx);
+    float rip = noise(vec2(p.x*34.0 + sin(time*.7 + p.y*20.0), p.y*85.0 - time*2.1));
+    float glit = path*smoothstep(.52,.82, rip)*(.65+.35*sin(time*5.0 + h*40.0))*shine;
+    vec3 lamp = mix(goldTint*vec3(.85,.80,.60), vec3(.78,.88,1.0), night);
+    bg += lamp*path*shine*.045;
+    if(glit > .10){
+      g = glit > .65 ? 5.0 : glit > .38 ? 4.0 : 3.0;
+      ink = lamp*min(1.15, .25 + glit*1.4);
+    }
+  }
+
+  // bioluminescence: blue foam, a halo at the water's edge, stray sparks
+  if(night > .01){
+    float surge = .55 + .45*s;
+    if(wave){
+      vec3 glow = mix(vec3(.02,.38,1.0), vec3(.62,.96,1.0), smoothstep(.25,.90, foam));
+      ink = mix(ink, glow*(.80+.35*h2)*surge*1.15, night);
+      bg += vec3(.0,.075,.27)*foam*night*surge;
+    } else if(back > 0.0 && back < .22 && hash(id + floor(time*2.0 + h*5.0)*3.1) > .975){
+      g = h2 < .5 ? 5.0 : 1.0;
+      ink = vec3(.15,.70,1.0)*night;
+    }
+    bg += vec3(.0,.045,.18)*exp(-abs(back)*24.0)*night*surge;
+  }
+
+  // soft edges, as in a night photograph
+  float side = abs(c.x/res.x - .5)*2.0;
+  float vig = (1.0 - .45*smoothstep(.65,1.05,side))*smoothstep(-.05,.16,c.y/res.y);
+  ink *= vig; bg *= vig;
+
+  ivec2 tp = ivec2(int(g)*int(cell.x), 0) + ivec2(uv*cell);
+  float a = texelFetch(atlas, tp, 0).a;
+  col = vec4(bg + ink*a, 1);
+}`;
+
+if (!gl) fail('This needs WebGL2. Open it in a recent Chrome, Edge, Firefox or Safari.');
+else {
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(sh));
+    gl.attachShader(prog, sh);
+  }
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog, n);
+  const uRes = U('res'), uCell = U('cell'), uTime = U('time'), uDay = U('day');
+
+  const glyphs = [' ','·',':','-','+','*','o','x','%','0','8','@','#','i',
+                  '(',')','/','\\','|','_','=','^','V','v','<','>','.'];
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+  // second texture: one texel per character cell, holding the crabs and shells
+  gl.uniform1i(U('deco'), 1);
+  const decoTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, decoTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.activeTexture(gl.TEXTURE0);
+  let cols = 1, rows = 1, cw = 1, ch = 1, data = new Uint8Array(4);
+
+  const CRAB = [
+    ['V     V', ' \\o o/ ', '=(###)=', ' /   \\ '],
+    ['v     v', ' \\o o/ ', '-(###)-', ' |   | ']
+  ];
+  const SCALLOP = [' _^_ ', '(\\|/)', ' ^=^ '];
+  const SNAIL = ['  __ ', ' (@@)', '<__/ '];
+  const STAR = ['  ^  ', '<=*=>', ' / \\ '];
+  const CONCH = ['/\\_', '\\%%>'];
+  const TINY = ['(@)'];
+  // x: share of screen width; y: share of the beach below the waterline; colour
+  const KINDS = [[SCALLOP,2], [SNAIL,3], [STAR,4], [CONCH,2], [TINY,3], [TINY,2], [SCALLOP,3]];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const kind = () => KINDS[Math.floor(Math.random() * KINDS.length)];
+
+  // the same noise as the shader, so shells know exactly where the water is
+  const fract = v => v - Math.floor(v), lerp = (a, b, k) => a + (b - a) * k;
+  function hash(x, y) {
+    let a = fract(x * .1031), b = fract(y * .1031), c = a;
+    const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+    a += d; b += d; c += d;
+    return fract((a + b) * c);
+  }
+  function noise(x, y) {
+    const i = Math.floor(x), j = Math.floor(y);
+    let u = x - i, v = y - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v);
+    return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+  }
+  function fbm(x, y) {
+    let v = 0, a = .5;
+    for (let i = 0; i < 5; i++) { v += a * noise(x, y); [x, y] = [1.6 * x - 1.2 * y, 1.2 * x + 1.6 * y]; a *= .5; }
+    return v;
+  }
+  const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  function beach() {
+    const W = cv.width, H = cv.height, m = Math.min(W, H);
+    return {W, H, m, shore: .60 * H, amp: Math.min(.50 * m, .30 * H)};
+  }
+  // waterline at screen position px, and which wave is there
+  function water(px, t) {
+    const {W, m, shore, amp} = beach(), x = (px - .5 * W) / m;
+    const phase = t / 8 + (noise(x * 1.6, 3) - .5) * .07, f = fract(phase);
+    const s = f < .38 ? smooth(0, .38, f) : 1 - smooth(.38, 1, f);
+    const bend = (fbm(x * 3, t * .10) - .5) * .17 + (fbm(x * 11, t * .22) - .5) * .065;
+    return {front: shore + amp * (s - .45) + bend * m, wave: Math.floor(phase), ebbing: f > .38};
+  }
+
+  let shells = [], crabs = [], lastT = null;
+  function populate() {
+    const n = Math.max(11, Math.min(26, Math.round(cv.clientWidth / 55)));
+    shells = Array.from({length: n}, (_, i) => {
+      const [art, colour] = kind();
+      return {x: (i + rnd(.2, .8)) / n * .9 + .05, d: rnd(-.05, .50), art, colour,
+              state: i % 4 === 3 ? 'gone' : 'on', y: null, plan: 'stay', wait: 0, wave: null};
+    });
+    crabs = [0, 1, 2].map(i => ({x: rnd(.15, .35) + i * .27, lane: (i + rnd(.1, .9)) / 3,
+                                 dir: i % 2 ? -1 : 1, speed: rnd(.05, .09), a: i * 2.1}));
+  }
+  populate();
+
+  function stamp(art, cx, cy, colour, settled) {
+    const left = Math.round(cx / cw - art[0].length / 2), top = Math.round(cy / ch - art.length / 2);
+    art.forEach((line, j) => {
+      const first = line.search(/\S/), end = line.trimEnd().length;
+      for (let i = first; i < end; i++) {
+        const x = left + i, y = top + j;
+        if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
+        const k = (y * cols + x) * 4;
+        data[k] = Math.max(0, glyphs.indexOf(line[i]));
+        data[k + 1] = line[i] === 'o' && art[0][0].toLowerCase() === 'v' ? 5 : colour;
+        data[k + 2] = settled ? 255 : 0;
+      }
+    });
+  }
+
+  function tide(sh, t) {
+    const {m, shore, amp} = beach();
+    const px = sh.x * cv.width, rest = shore + amp * sh.d, w = water(px, t);
+    const covered = w.front > rest;
+    if (sh.wave === null) sh.wave = w.wave;
+    if (w.wave !== sh.wave) {            // a new wave begins: decide what it will do
+      sh.wave = w.wave;
+      if (sh.state === 'leaving') sh.state = 'gone';
+      else if (sh.state === 'gone') {    // it brings a different shell
+        [sh.art, sh.colour] = kind();
+        sh.d = rnd(-.05, .45); sh.state = 'arriving'; sh.y = w.front;
+      } else if (sh.state === 'buried') {
+        if (sh.wait-- <= 0) sh.plan = 'uncover';
+      } else {
+        const dice = Math.random();
+        sh.plan = dice < .38 ? 'take' : dice < .70 ? 'bury' : 'stay';
+      }
+    }
+    if (sh.state === 'arriving') {       // riding in on the leading edge
+      sh.y = Math.max(sh.y, Math.min(w.front - .025 * m, rest));
+      if (sh.y >= rest - 1 || w.ebbing) { sh.d = (sh.y - shore) / amp; sh.state = 'on'; sh.plan = 'stay'; }
+    } else if (sh.state === 'leaving') { // dragged back out to sea
+      sh.y = Math.min(sh.y, w.front - .025 * m);
+      if (sh.y < shore - amp * .25) sh.state = 'gone';
+    } else if (covered && w.ebbing) {    // changes happen under water
+      if (sh.state === 'on' && sh.plan === 'take') { sh.state = 'leaving'; sh.y = rest; }
+      else if (sh.state === 'on' && sh.plan === 'bury') { sh.state = 'buried'; sh.wait = 1; }
+      else if (sh.state === 'buried' && sh.plan === 'uncover') sh.state = 'on';
+      sh.plan = 'stay';
+    }
+    const moving = sh.state === 'arriving' || sh.state === 'leaving';
+    if (moving || sh.state === 'on') stamp(sh.art, px, moving ? sh.y : shore + amp * sh.d, sh.colour, !moving);
+  }
+
+  function decorate(t) {
+    const dt = lastT === null ? 0 : t - lastT; lastT = t;
+    data.fill(255);
+    const {W, H, m, shore, amp} = beach();
+    for (const sh of shells) tide(sh, t);
+    const top = shore + amp * .55 + .10 * m, bottom = H - .06 * H;
+    for (const c of crabs) {
+      // scuttle in bursts, right across the screen and out the other side
+      c.a += dt * 1.8;
+      c.x += c.dir * c.speed * dt * (1 + Math.cos(c.a));
+      if (c.x > 1.12 || c.x < -.12) {    // gone off one edge: come back on a new path
+        c.dir = Math.random() < .5 ? -1 : 1;
+        c.x = c.dir > 0 ? -.11 : 1.11;
+        c.lane = Math.random();
+      }
+      const moving = 1 + Math.cos(c.a) > .35;
+      stamp(CRAB[moving ? Math.floor(t * 6) % 2 : 0], c.x * W, lerp(top, bottom, c.lane), 1, true);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // glyphs are drawn at the exact cell size in device pixels, so they stay sharp
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = Math.round(cv.clientWidth * dpr);
+    cv.height = Math.round(cv.clientHeight * dpr);
+    const css = Math.max(3.4, Math.min(8, Math.min(cv.clientWidth, cv.clientHeight) / 135));
+    const w = Math.max(5, Math.round(css * dpr)), h = Math.round(w * 1.3);
+    const a = document.createElement('canvas');
+    a.width = w * glyphs.length; a.height = h;
+    const x = a.getContext('2d');
+    x.fillStyle = '#fff';
+    x.font = `bold ${Math.round(h * .98)}px Consolas, Menlo, "DejaVu Sans Mono", monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    glyphs.forEach((ch, i) => {
+      x.save();
+      x.beginPath(); x.rect(i * w, 0, w, h); x.clip();
+      x.fillText(ch, i * w + w / 2, h / 2, w);
+      x.restore();
+    });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform2f(uRes, cv.width, cv.height);
+    gl.uniform2f(uCell, w, h);
+    cw = w; ch = h;
+    cols = Math.ceil(cv.width / w); rows = Math.ceil(cv.height / h);
+    data = new Uint8Array(cols * rows * 4);
+  }
+  let lastW = cv.clientWidth;
+  addEventListener('resize', () => {
+    resize();
+    if (cv.clientWidth !== lastW) { lastW = cv.clientWidth; populate(); }
+  });
+  resize();
+
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target !== btn) { paused = !paused; e.preventDefault(); }
+  });
+
+  // ---- sound: filtered noise that follows the wave on screen ----
+  const btn = document.getElementById('snd');
+  let ac = null, master, low, swell, hiss, muted = true;
+  function buildAudio() {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = ac.createBuffer(1, ac.sampleRate * 6, ac.sampleRate), d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b = (b + .02 * w) / 1.02;
+      d[i] = b * 2.6 + w * .12;
+    }
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    low = ac.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 400;
+    const high = ac.createBiquadFilter(); high.type = 'highpass'; high.frequency.value = 2200;
+    swell = ac.createGain(); hiss = ac.createGain(); master = ac.createGain();
+    swell.gain.value = hiss.gain.value = master.gain.value = 0;
+    src.connect(low).connect(swell).connect(master);
+    src.connect(high).connect(hiss).connect(master);
+    master.connect(ac.destination);
+    src.start();
+  }
+  btn.addEventListener('click', () => {
+    if (!ac) buildAudio();
+    ac.resume();
+    muted = !muted;
+    btn.textContent = muted ? 'Unmute sound' : 'Mute sound';
+  });
+  function sound(t) {
+    if (!ac) return;
+    const now = ac.currentTime, f = fract(t / 8 + (noise(0, 3) - .5) * .07);
+    const s = f < .38 ? smooth(0, .38, f) : 1 - smooth(.38, 1, f);
+    const crash = smooth(.18, .38, f) * (1 - smooth(.40, .85, f));
+    master.gain.setTargetAtTime(muted || paused ? 0 : .6, now, .15);
+    swell.gain.setTargetAtTime(.07 + .38 * s * s, now, .12);
+    low.frequency.setTargetAtTime(280 + 1300 * s, now, .12);
+    hiss.gain.setTargetAtTime(.01 + .16 * crash, now, .18);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (ac) document.hidden ? ac.suspend() : ac.resume();
+  });
+
+  const DAY = 120;            // seconds for one full day
+  let t = 2.2, last = 0;
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.min((now - last) / 1000, .05);
+    last = now;
+    if (!paused) t += dt;
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uDay, fract(t / DAY));   // opens just after midnight
+    sound(t);
+    decorate(t);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  });
+}
+</script>
+</body>
+</html>
