@@ -1,1 +1,64 @@
-# Ascii-Designs
+# ASCII Designs
+
+Two animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+
+![ASCII ocean waves washing onto a beach](Images/ocean.png)
+
+![ASCII cherry blossom tree on a hill with a distant pagoda](Images/Sakura.png)
+
+## Scenes
+
+### Ocean Surf (`ascii_surf.html`)
+
+Waves run up a sandy beach and drain back.
+
+- A 2-minute day cycle: night, sunrise, noon and sunset
+- Moonlight shimmering on the water
+- Glowing blue foam at night
+- Crabs and shells on the sand
+- Wave sounds that rise and fall with each wave
+
+### Sakura (`ascii_sakura.html`)
+
+A cherry blossom tree stands on a small hill in daylight.
+
+- Swaying branches and falling petals that settle on the ground
+- Birds that land on the canopy and fly off again
+- Butterflies wandering between the flowers
+- Distant blossom trees, scattered differently on each reload
+- A five-storey Japanese pagoda on a faraway ridge
+- Drifting clouds and a soft wind sound
+
+## Run it
+
+No install or build step is needed. Download the project and open either HTML file in a recent version of Chrome, Edge, Firefox or Safari.
+
+## Controls
+
+| Action | Effect |
+| --- | --- |
+| **Unmute sound** button | Turns the audio on or off (it starts muted) |
+| `Space` | Pauses or resumes the animation |
+| Mouse or finger (Sakura) | Pushes petals aside and startles birds and butterflies |
+
+If your system is set to reduce motion, the scenes start paused. Press `Space` to play them.
+
+## Customize
+
+In `ascii_surf.html`, change `const DAY = 120` to set how many seconds one full day lasts.
+
+## Project structure
+
+```
+Ascii Designs/
+├── README.md
+├── ascii_surf.html
+├── ascii_sakura.html
+└── Images/
+    ├── ocean.png
+    └── Sakura.png
+```
+
+## Built with
+
+HTML, JavaScript, WebGL2 and the Web Audio API, with no external libraries.
