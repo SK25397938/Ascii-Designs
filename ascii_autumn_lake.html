@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Autumn Lake</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+p{color:#ccd;font:16px monospace;padding:24px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="ASCII art of a golden autumn tree standing in a black lake at night, leaves falling onto the water"></canvas>
+<script>
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', {antialias:false});
+const fail = m => document.body.innerHTML = '<p>' + m + '</p>';
+const rnd = (a=1,b=0) => b + Math.random()*(a-b);
+const mk = () => document.createElement('canvas');
+
+const VS = `#version 300 es
+void main(){ gl_Position = vec4(vec2((gl_VertexID<<1)&2, gl_VertexID&2)*2.0-1.0, 0, 1); }`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 res, cell, off;
+uniform float sc, time;
+uniform sampler2D atlas, tree, leaves;
+uniform vec4 rip[10];
+out vec4 col;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.0),f.x), f.y);
+}
+void main(){
+  vec2 id = floor(vec2(gl_FragCoord.x, res.y-gl_FragCoord.y)/cell);
+  vec2 frac_ = fract(vec2(gl_FragCoord.x, res.y-gl_FragCoord.y)/cell);
+  vec2 uv = (id+.5)*cell/res;
+  vec2 d = ((id+.5)*cell - off)/sc;
+  float h = hash(id);
+  vec3 c; float g;
+  if(d.y < 282.0){
+    c = vec3(0);
+    g = 0.0;
+  } else {
+    float depth = clamp((d.y-282.0)/280.0, 0.0, 1.0);
+    float wave = noise(vec2(d.x*.012 + time*.12, d.y*.20 - time*.55));
+    float ring = 0.0;
+    for(int i=0;i<10;i++){
+      float age = time - rip[i].z;
+      if(age < 0.0 || age > 5.0) continue;
+      float r = length((d-rip[i].xy)*vec2(1.0,3.2));
+      ring += sin((r-age*16.0)*.55)*exp(-pow((r-age*16.0)/10.0,2.0))*(1.0-age/5.0);
+    }
+    float glint = smoothstep(.62,.95,wave) * (1.0-smoothstep(120.0,480.0,abs(d.x-500.0)));
+    c = vec3(.035,.045,.065)*glint*(1.0-depth*.5) + ring*.12;
+    if(d.y > 402.0){
+      vec2 m = vec2(d.x + (wave-.5)*9.0*depth + ring*6.0, 405.0 - (d.y-405.0)*1.15);
+      vec4 r = texture(tree, (m*sc+off)/res);
+      float fade = 1.0 - smoothstep(460.0,570.0,d.y);
+      c = mix(c, r.rgb*.38, r.a*.92*fade);
+    }
+    g = abs(ring) > .18 ? 3.0 : wave > .66 ? 2.0 : h > .9 ? 1.0 : 0.0;
+  }
+  // golden halo gathered from nearby foliage
+  vec3 halo = vec3(0);
+  for(int k=1;k<=3;k++) for(int i=0;i<8;i++){
+    float an = float(i)*.785 + float(k)*.4;
+    vec4 n = texture(tree, uv + vec2(cos(an),sin(an))*float(k*k+1)*6.0*sc/res);
+    halo += n.rgb*smoothstep(.28,.55,n.r-n.b)/float(k);
+  }
+  halo /= 14.0;
+  float breathe = .85 + .15*sin(time*1.1 + d.x*.02 + d.y*.03);
+  c += halo*vec3(1.0,.86,.48)*.55*breathe;
+  vec4 t = texture(tree, uv), l = texture(leaves, uv);
+  c = c*(1.0-t.a) + t.rgb;
+  c = c*(1.0-l.a) + l.rgb;
+  float solid = max(t.a, l.a);
+  if(solid > .25){
+    bool gold_ = c.r - c.b > .28;
+    if(gold_){
+      g = 8.0 + floor(hash(id+floor(time*.4+h*5.0))*10.0);
+      float spark = pow(max(0.0, sin(time*(1.0+h*2.0) + hash(id+9.0)*60.0)), 24.0);
+      c *= 1.08 + .12*breathe;
+      c += vec3(.65,.55,.25)*spark;
+      if(spark > .55 && h > .7) g = 5.0;
+    } else g = 18.0 + floor(hash(id+7.0)*3.0);
+    if(solid < .55) g = 3.0;
+  }
+  vec3 ink = min(c*1.22 + .025, vec3(1)), bg = c*(solid > .25 ? .42 : .86);
+  float a = texelFetch(atlas, ivec2(int(g)*int(cell.x),0) + ivec2(frac_*cell), 0).a;
+  float vig = 1.0 - .35*smoothstep(.35,.85,length(uv-.5));
+  col = vec4(mix(bg, ink, a)*vig, 1);
+}`;
+
+// limbs traced in a 1000 x 562 space: start width, end width, points
+const limbs = [
+  [15,2, 505,396, 478,411, 445,413, 405,426, 355,427, 292,440],
+  [15,2, 511,396, 536,412, 572,415, 612,429, 668,427, 722,439],
+  [11,1, 500,399, 488,420, 461,431, 440,450, 398,459],
+  [11,1, 513,399, 525,421, 551,432, 570,452, 614,463],
+  [8,1, 507,401, 503,426, 515,446, 507,474],
+  [5,1, 445,413, 420,405, 385,411, 350,405],
+  [5,1, 572,415, 598,405, 636,412, 668,406],
+  [30,15, 510,407, 497,385, 490,362, 501,338, 488,322, 470,300],
+  [15,9, 501,338, 522,318, 524,295, 515,262, 502,232],
+  [13,6, 470,300, 484,270, 482,250, 500,232, 499,208, 488,188, 470,160, 425,135],
+  [9,2, 470,300, 448,282, 415,268, 406,245, 372,232, 312,218],
+  [9,2, 524,295, 545,270, 575,258, 592,232, 640,220, 692,198],
+  [9,4, 495,318, 540,300, 572,293, 575,268, 605,235],
+  [6,1, 488,188, 520,165, 535,138, 568,100],
+  [6,1, 470,160, 472,122, 445,72],
+  [5,1, 448,282, 445,240, 420,215, 385,182, 325,160],
+  [5,1, 502,232, 530,205, 570,190, 620,150],
+];
+// foliage clumps: centre x, y, radius x, radius y
+const crown = [[445,85,45,35],[510,110,75,45],[560,90,35,30],[420,140,60,40],[500,165,95,55],
+  [590,155,45,35],[350,180,55,38],[405,215,75,40],[310,220,35,22],[600,205,75,42],
+  [660,200,40,45],[685,245,28,18],[355,255,45,30],[555,225,60,38],[640,265,45,32],
+  [665,295,22,20],[420,270,30,18],[540,270,30,16],[330,285,20,14]];
+
+const tufts = [];
+for (const [x,y,rx,ry] of crown)
+  for (let i=0, n=rx*ry/42; i<n; i++) {
+    const a = rnd(6.283), r = Math.sqrt(rnd());
+    const tx = x+Math.cos(a)*rx*r, ty = y+Math.sin(a)*ry*r;
+    tufts.push({x:tx, y:ty, p:rnd(6.283), k:Math.random()*24|0});
+  }
+const sprigs = Array.from({length:24}, mk);
+function drawSprigs(sx, sy) {
+  for (const c of sprigs) {
+    c.width = Math.ceil(32*sx); c.height = Math.ceil(26*sy);
+    const x = c.getContext('2d');
+    x.setTransform(sx,0,0,sy,16*sx,13*sy);
+    for (let i=0;i<15;i++)
+      leaf(x, rnd(12,-12), rnd(9,-9), rnd(2.5,1.3), rnd(6.283), `hsl(${rnd(47,36)},${rnd(90,70)}%,${rnd(66,32)}%)`);
+  }
+}
+
+// weeping strands, each hung from the underside of the foliage
+const strands = [];
+for (let x=285; x<=705; x+=rnd(9,5)) {
+  const above = tufts.filter(u => Math.abs(u.x-x) < 12);
+  if (!above.length) continue;
+  const y = Math.max(...above.map(u => u.y)) - rnd(30,0);
+  strands.push({x, y, len:Math.max(18, Math.min(rnd(110,30), 378-y)), p:rnd(6.283),
+    c:`hsl(${rnd(48,39)},${rnd(88,72)}%,${rnd(60,40)}%)`});
+}
+
+function drawWood(x) {
+  x.lineCap = 'round';
+  const line = (a,b,c,d,w) => { x.lineWidth = w; x.beginPath(); x.moveTo(a,b); x.lineTo(c,d); x.stroke(); };
+  x.strokeStyle = '#594437';
+  for (const [w0,w1,...p] of limbs) {
+    const n = p.length/2 - 1;
+    for (let i=0;i<n;i++) line(p[i*2],p[i*2+1],p[i*2+2],p[i*2+3], w0+(w1-w0)*i/n);
+  }
+  // thin twigs reaching from the nearest limb joint to each tuft
+  const joints = limbs.flatMap(([,, ...p]) => p.slice(8).reduce((o,v,i,q) => (i%2 || o.push([v,q[i+1]]), o), []));
+  tufts.forEach((t,i) => {
+    if (i%4) return;
+    const [jx,jy] = joints.reduce((b,j) => Math.hypot(j[0]-t.x,j[1]-t.y) < Math.hypot(b[0]-t.x,b[1]-t.y) ? j : b);
+    const mx = (jx+t.x)/2 + rnd(14,-14), my = (jy+t.y)/2 + rnd(14,-14);
+    line(jx,jy,mx,my,2.6); line(mx,my,t.x,t.y,1.6);
+    for (let n=0;n<3;n++) line(mx,my,mx+rnd(28,-28),my+rnd(12,-26),.9);
+    line(t.x,t.y,t.x+(t.x-mx)*.4,t.y+(t.y-my)*.4-4,1);
+  });
+  for (const [w0,w1,...p] of limbs)
+    for (let k=0;k<w0*1.6;k++) {
+      const i = (Math.random()*(p.length/2-1)|0)*2, u = rnd(), v = u+rnd(.45,.15);
+      const o = rnd(.4,-.4)*w0, dx = p[i+2]-p[i], dy = p[i+3]-p[i+1];
+      x.strokeStyle = o < 0 ? '#a8876a' : '#2c201a';
+      line(p[i]+dx*u+o, p[i+1]+dy*u, p[i]+dx*v+o, p[i+1]+dy*v, 1.3);
+    }
+}
+
+function leaf(x, px, py, s, ang, colr, flat=1) {
+  x.fillStyle = colr;
+  x.save(); x.translate(px,py); x.scale(1,flat); x.rotate(ang);
+  x.beginPath();
+  x.moveTo(s*1.5,0); x.lineTo(0,s*.8); x.lineTo(-s,0); x.lineTo(0,-s*.8);
+  x.fill(); x.restore();
+}
+const gold = () => `hsl(${rnd(48,36)},${rnd(90,70)}%,${rnd(62,42)}%)`;
+// a resting place inside the ring of fallen leaves, clear of the trunk
+function spot() {
+  for (;;) {
+    const a = rnd(6.283), r = Math.sqrt(rnd());
+    const x = 502+Math.cos(a)*285*r, y = 438+Math.sin(a)*72*r;
+    if (Math.abs(x-507) > 30 || y > 418 || y < 385) return {x, y};
+  }
+}
+const floating = Array.from({length:210}, () => ({...spot(), a:rnd(6.283), c:gold(), p:rnd(6.283)}));
+function drop(f={}, anywhere=false) {
+  const to = spot();
+  const y = rnd(290,170);
+  return Object.assign(f, {to, x:to.x, y: anywhere ? rnd(to.y,y) : y, v:rnd(30,16), p:rnd(6.283), c:gold(), wait:anywhere ? 0 : rnd(5)});
+}
+const falling = Array.from({length:38}, () => drop({}, true));
+
+if (!gl) fail('This needs WebGL2. Open it in a recent Chrome, Edge, Firefox or Safari.');
+else {
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(sh));
+    gl.attachShader(prog, sh);
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog, n);
+  const tex = unit => {
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  };
+  const upload = (unit, img) => {
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  };
+  tex(0); tex(1); tex(2);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.uniform1i(U('atlas'),0); gl.uniform1i(U('tree'),1); gl.uniform1i(U('leaves'),2);
+
+  const wood = mk(), treeC = mk(), leafC = mk();
+  let view;
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const W = cv.width = Math.round(cv.clientWidth*dpr), H = cv.height = Math.round(cv.clientHeight*dpr);
+    const cw = Math.max(3, Math.round(3.6*dpr)), ch = Math.round(cw*1.3);
+    const glyphs = [' ','·','-','~','+','*','%','@','a','e','o','c','s','x','y','v','V','X','|','/','\\'];
+    const a = mk(); a.width = cw*glyphs.length; a.height = ch;
+    const x = a.getContext('2d');
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `bold ${ch}px Consolas, Menlo, monospace`;
+    glyphs.forEach((g,i) => x.fillText(g, i*cw+cw/2, ch/2, cw));
+    upload(0, a);
+    const sc = Math.min(H/562, W/470), ox = W/2-500*sc, oy = (H-562*sc)/2;
+    view = [sc/cw, 0, 0, sc/ch, ox/cw, oy/ch];
+    for (const c of [wood, treeC, leafC]) { c.width = Math.ceil(W/cw); c.height = Math.ceil(H/ch); }
+    // match the texture to the exact screen-to-cell ratio
+    view = [sc*wood.width/W, 0, 0, sc*wood.height/H, ox*wood.width/W, oy*wood.height/H];
+    const w = wood.getContext('2d'); w.setTransform(...view); drawWood(w);
+    drawSprigs(view[0], view[3]);
+    gl.viewport(0,0,W,H);
+    gl.uniform2f(U('res'),W,H); gl.uniform2f(U('cell'),cw,ch);
+    gl.uniform2f(U('off'),ox,oy); gl.uniform1f(U('sc'),sc);
+  }
+
+  const rips = new Float32Array(40).fill(-99);
+  let next = 0;
+  const ripple = (x,y,t) => { rips.set([x,y,t,0], next*4); next = (next+1)%10; };
+
+  function draw(t, dt) {
+    const bend = Math.sin(t*.7)*.003;
+    const a = treeC.getContext('2d');
+    a.resetTransform(); a.clearRect(0,0,treeC.width,treeC.height);
+    const baseY = 405*view[3] + view[5];
+    a.setTransform(1,0,-bend,1,bend*baseY,0);   // lean from the trunk base
+    a.drawImage(wood,0,0); a.transform(...view);
+    for (const u of tufts) {
+      const dx = Math.sin(t*.9+u.p)*1.2;
+      const dy = Math.sin(t*1.3+u.p)*.6;
+      a.drawImage(sprigs[u.k], u.x+dx-16, u.y+dy-13, 32, 26);
+    }
+    for (const w of strands)
+      for (let d=0; d<w.len; d+=5.5) {
+        const f = d/w.len;   // the loose end swings furthest
+        const x = w.x + Math.sin(t*.8 + w.p - f*1.6)*7*f*f + Math.sin(d*.3+w.p)*1.2;
+        leaf(a, x, w.y+d, 2.8-1.3*f, 1.57+Math.sin(d+w.p)*.5, w.c);
+      }
+    const b = leafC.getContext('2d');
+    b.resetTransform(); b.clearRect(0,0,leafC.width,leafC.height); b.setTransform(...view);
+    for (const f of floating) {
+      const s = 1.6 + Math.max(0,f.y-370)*.033;
+      leaf(b, f.x+Math.sin(t*.25+f.p)*4, f.y+Math.sin(t*.8+f.p)*.8, s, f.a+Math.sin(t*.15+f.p)*.5, f.c, .45);
+    }
+    for (const f of falling) {
+      if (f.wait > 0) { f.wait -= dt; continue; }
+      f.y += f.v*dt;
+      f.x = f.to.x + Math.sin(t*1.4+f.p)*14*Math.min(1,(f.to.y-f.y)/60);
+      if (f.y >= f.to.y) {
+        ripple(f.to.x, f.to.y, t);
+        Object.assign(floating[Math.random()*floating.length|0], f.to, {c:f.c});
+        drop(f);
+      } else leaf(b, f.x, f.y, 3.4, t*1.5+f.p, f.c, .4+.6*Math.abs(Math.sin(t*2+f.p)));
+    }
+    upload(1, treeC); upload(2, leafC);
+    gl.uniform4fv(U('rip'), rips);
+    gl.uniform1f(U('time'), t);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  addEventListener('keydown', e => { if (e.code === 'Space') { paused = !paused; e.preventDefault(); } });
+  cv.addEventListener('click', () => paused = !paused);
+  addEventListener('resize', resize);
+  resize();
+
+  let t = 10, last = 0;
+  requestAnimationFrame(function frame(now) {
+    const dt = paused ? 0 : Math.min((now-last)/1000, .05);
+    last = now; t += dt;
+    draw(t, dt);
+    requestAnimationFrame(frame);
+  });
+}
+</script>
+</body>
+</html>

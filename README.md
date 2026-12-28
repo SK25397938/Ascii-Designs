@@ -1,12 +1,14 @@
 # ASCII Designs
 
-Three animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+Four animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
 ![ASCII ocean waves washing onto a beach](Images/ocean.png)
 
 ![ASCII cherry blossom tree on a hill with a distant pagoda](Images/Sakura.png)
 
 ![ASCII northern lights over a dark shoreline and water](Images/Aurora.png)
+
+![ASCII golden autumn tree standing in a dark lake at night, with leaves falling onto the water](Images/Autumn.png)
 
 ## Scenes
 
@@ -31,7 +33,7 @@ A cherry blossom tree stands on a small hill in daylight.
 - A five-storey Japanese pagoda on a faraway ridge
 - Drifting clouds and a soft wind sound
 
-### Aurora (`ascii_aurora.html`)
+### Aurora (`ascii-aurora.html`)
 
 The northern lights drift over a dark shoreline.
 
@@ -40,6 +42,15 @@ The northern lights drift over a dark shoreline.
 - A subtle reflection on the rippling water
 - Small warm lights flickering on the shore
 - A sailing boat with a lantern that passes by now and then
+
+### Autumn Lake (`ascii_autumn_lake.html`)
+
+A golden autumn tree stands beside a dark lake at night.
+
+- Swaying branches and drifting golden leaves
+- Falling leaves that land on the water
+- Ripples spreading across the lake
+- A text-character reflection shimmering beneath the tree
 
 ## Run it
 
@@ -52,6 +63,7 @@ No install or build step is needed. Download the project and open any of the HTM
 | **Unmute sound** button (Ocean Surf, Sakura) | Turns the audio on or off (it starts muted) |
 | `Space` | Pauses or resumes the animation |
 | Click or tap (Aurora) | Pauses or resumes the animation |
+| Click or tap (Autumn Lake) | Pauses or resumes the animation |
 | Mouse or finger (Sakura) | Pushes petals aside and startles birds and butterflies |
 
 If your system is set to reduce motion, the scenes start paused. Press `Space` to play them.
@@ -67,11 +79,13 @@ Ascii Designs/
 ├── README.md
 ├── ascii_surf.html
 ├── ascii_sakura.html
-├── ascii_aurora.html
+├── ascii-aurora.html
+├── ascii_autumn_lake.html
 └── Images/
     ├── ocean.png
     ├── Sakura.png
-    └── Aurora.png
+    ├── Aurora.png
+    └── Autumn.png
 ```
 
 ## Built with
