@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Aurora</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+p{color:#9fc;font:16px monospace;padding:24px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Animated ASCII art of the northern lights over a dark shoreline"></canvas>
+<script>
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', {antialias:false});
+const fail = m => document.body.innerHTML = '<p>' + m + '</p>';
+
+const VS = `#version 300 es
+void main(){
+  vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2);
+  gl_Position = vec4(p*2.0-1.0, 0, 1);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 res, cell;
+uniform float time;
+uniform sampler2D atlas;
+out vec4 col;
+
+float hash(vec2 p){
+  vec3 q = fract(vec3(p.xyx)*.1031);
+  q += dot(q, q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+             mix(hash(i+vec2(0,1)), hash(i+1.0), f.x), f.y);
+}
+float curve(float v, float k[9], float a, float b){
+  float t = clamp((v-a)/(b-a), 0.0, 1.0)*8.0;
+  int i = int(min(floor(t), 7.0));
+  float f = t - float(i);
+  float p0 = k[max(i-1,0)], p1 = k[i], p2 = k[i+1], p3 = k[min(i+2,8)];
+  return .5*(2.0*p1 + (p2-p0)*f + (2.0*p0-5.0*p1+4.0*p2-p3)*f*f + (3.0*p1-p0-3.0*p2+p3)*f*f*f);
+}
+float seg(vec2 p, vec2 a, vec2 b){
+  vec2 d = b-a;
+  return length(p-a-d*clamp(dot(p-a,d)/dot(d,d), 0.0, 1.0));
+}
+vec3 screenAdd(vec3 a, vec3 b){ return 1.0 - (1.0-a)*(1.0-clamp(b,0.0,1.0)); }
+
+vec3 ribbons(vec2 p){
+  float t = time*.4;
+  float y = p.y;
+  float sway = (noise(vec2(y*3.0 - t*.22, t*.07))-.5)*.09 + (noise(vec2(y*9.0 + t*.35, 4.0))-.5)*.022;
+  float x = p.x + sway*(1.0 - smoothstep(.62,.84,y));
+  float rays = .62 + .76*noise(vec2(x*38.0 + y*9.0 + t*.25, y*1.6 - t*.5));
+  vec3 c = vec3(0);
+
+  float gl9[9] = float[9](-.03,-.01,.05,.17,.27,.34,.46,.57,.69);
+  float gr9[9] = float[9](.31,.33,.37,.43,.49,.55,.61,.67,.70);
+  float L = curve(y, gl9, 0.0, .82), R = curve(y, gr9, 0.0, .82);
+  float w = max(R-L, .012);
+  float u = (x-L)/w;
+  float body = smoothstep(-.20,.10,u)*(1.0-smoothstep(.55,1.30,u))*(1.0-smoothstep(.80,.85,y));
+  float edge = exp(-pow((x-L-.025)/.024, 2.0))*(1.0-smoothstep(.79,.84,y));
+  vec3 gc = mix(vec3(.08,.80,.45), vec3(.05,.55,.68), smoothstep(.35,.95,u));
+  gc = mix(gc, vec3(.55,.92,.35), smoothstep(.68,.82,y));
+  c = screenAdd(c, gc*body*rays*.82);
+  c = screenAdd(c, vec3(.50,1.0,.66)*edge*(.62+.25*noise(vec2(y*7.0-t*.6, 1.0))));
+  float fold = exp(-pow((u-.52 - .12*sin(y*7.0+t*.3))/.10, 2.0))*(1.0-smoothstep(.55,.75,y));
+  c = screenAdd(c, vec3(.20,.70,.85)*fold*rays*.5);
+
+  float pe[9] = float[9](.675,.615,.565,.545,.545,.555,.585,.660,.770);
+  float E = curve(y, pe, 0.0, .62);
+  float d = x-E;
+  float cut = 1.0 - smoothstep(.605,.645,y);
+  float spread = .07 + .24*smoothstep(.0,.6,y);
+  float pbody = smoothstep(-.035,.015,d)*(1.0-smoothstep(spread*.35, spread*1.25, d))*cut;
+  float pedge = exp(-pow((d-.012)/.022, 2.0))*cut;
+  vec3 pc = mix(vec3(.36,.22,.78), vec3(.70,.30,.80), smoothstep(.2,.55,y));
+  pc = mix(pc, vec3(.90,.22,.55), smoothstep(.05,.22,d));
+  c = screenAdd(c, pc*pbody*rays*.85);
+  c = screenAdd(c, mix(vec3(.50,.55,1.0), vec3(.92,.66,1.0), smoothstep(.3,.6,y))*pedge*.75);
+
+  float veil = smoothstep(.62,.74,x)*(1.0-smoothstep(.88,1.02,x))*smoothstep(.16,.45,y)*(1.0-smoothstep(.58,.72,y));
+  c = screenAdd(c, vec3(.45,.10,.48)*veil*pow(noise(vec2(x*46.0+y*12.0+t*.2, t*.12)), 1.5)*.9);
+
+  float ty = smoothstep(.62,.84,y);
+  float mid = mix(.735,.690,ty), half_ = mix(.085,.018,ty);
+  float tail = (1.0-smoothstep(half_*.4, half_*1.3, abs(x-mid)))*smoothstep(.55,.66,y)*(1.0-smoothstep(.79,.84,y));
+  c = screenAdd(c, mix(vec3(.90,.24,.52), vec3(.85,.80,.40), smoothstep(.76,.82,y))*tail*rays*.85);
+
+  vec2 q = p + vec2(0.0, (noise(vec2(p.x*9.0 - t*.4, t*.1))-.5)*.045);
+  float curl = min(min(seg(q, vec2(.73,.79), vec2(.82,.70)), seg(q, vec2(.82,.70), vec2(.88,.60))),
+                   min(seg(q, vec2(.88,.60), vec2(.95,.565)), seg(q, vec2(.95,.565), vec2(1.08,.55))));
+  c = screenAdd(c, vec3(.22,.92,.78)*(exp(-pow(curl/.022,2.0))*.85 + exp(-curl*26.0)*.14));
+
+  float low[9] = float[9](.600,.622,.655,.690,.722,.752,.785,.815,.840);
+  float b1 = p.y - curve(p.x, low, 0.0, .56) - (noise(vec2(p.x*7.0-t*.25, 2.0))-.5)*.035;
+  c = screenAdd(c, vec3(.05,.68,.36)*exp(-pow(b1/.028,2.0))*(1.0-smoothstep(.30,.56,p.x))*rays*.8);
+  float amber[9] = float[9](.695,.720,.755,.785,.805,.815,.828,.842,.855);
+  float b2 = p.y - curve(p.x, amber, 0.0, .64) - (noise(vec2(p.x*6.0+t*.2, 8.0))-.5)*.028;
+  vec3 ac = mix(vec3(.55,.62,.12), vec3(.95,.46,.18), exp(-pow((p.x-.25)/.11,2.0)));
+  c = screenAdd(c, ac*exp(-pow(b2/.025,2.0))*(1.0-smoothstep(.40,.64,p.x))*rays*.85);
+  return c;
+}
+
+vec3 hueTurn(vec3 c, float a){
+  vec3 k = vec3(.57735);
+  return max(c*cos(a) + cross(k, c)*sin(a) + k*dot(k, c)*(1.0-cos(a)), 0.0);
+}
+vec3 aurora(vec2 p){
+  float t = time*.4;
+  float free_ = 1.0 - smoothstep(.55,.88,p.y);
+  vec2 w = vec2(noise(vec2(p.y*2.2 - t*.11, t*.09)) - .5,
+                noise(vec2(p.x*2.6 + t*.08, t*.07 + 9.0)) - .5);
+  vec2 q = p + w*vec2(.30,.17)*free_;
+  q.x += (.075*sin(t*.17 + p.y*4.0) + .030*sin(t*.41 - p.y*11.0))*free_;
+  vec3 c = ribbons(q);
+  float turn = .75*sin(t*.09 + p.x*2.2) + .40*sin(t*.053 - p.y*3.0);
+  c = hueTurn(c, turn);
+  float pulse = .60 + .75*noise(vec2(p.x*3.5 - t*.22, p.y*2.0 + t*.13));
+  float shimmer = .85 + .30*noise(vec2(q.x*24.0 - t*.9, q.y*2.0 - t*.3));
+  return min(c*pulse*shimmer, vec3(1.0));
+}
+float ridgeY(float x){
+  float ridge[9] = float[9](.797,.825,.840,.855,.865,.875,.868,.805,.680);
+  return curve(x, ridge, 0.0, 1.0) + (noise(vec2(x*55.0,1.0))-.5)*.022 + (noise(vec2(x*17.0,5.0))-.5)*.018;
+}
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+  vec2 id = floor(px/cell);
+  vec2 uv = fract(px/cell);
+  vec2 c = (id+.5)*cell;
+  vec2 p = c/res;
+  float h = hash(id), h2 = hash(id+41.7);
+
+  float top = ridgeY(p.x);
+  float water = .892;
+
+  vec3 ink = vec3(0), bg = vec3(0);
+  float g = 0.0;
+  if(p.y < top){
+    vec3 a = aurora(p);
+    a *= smoothstep(.0,.05, top-p.y);
+    float lum = max(a.r, max(a.g, a.b));
+    float near_ = smoothstep(.0,.05, top-p.y);
+    if(lum > .045){
+      float v = lum + (h-.5)*.16;
+      g = v > .80 ? 8.0 : v > .62 ? 7.0 : v > .46 ? 6.0 : v > .32 ? 5.0 : v > .20 ? 4.0 : v > .11 ? 2.0 : 1.0;
+      if(hash(id + floor(time*2.0 + h2*9.0)) > .965) g = 3.0 + floor(h2*5.0);
+      ink = min(a*1.18 + .03, vec3(1.0));
+      bg = a*.48;
+    } else if(h > .982 && near_ > .5){
+      float tw = .55 + .45*sin(time*(.7+h2*2.0) + h2*50.0);
+      g = h2 > .93 ? 9.0 : h2 > .55 ? 2.0 : 1.0;
+      ink = vec3(.70,.76,.86)*tw*(h2 > .93 ? 1.0 : .6);
+    }
+  } else if(p.y < water){
+    float depth = p.y - top;
+    g = depth < .012 ? (h < .5 ? 10.0 : 11.0) : h < .4 ? 3.0 : h < .7 ? 2.0 : h < .85 ? 4.0 : 1.0;
+    ink = vec3(.20,.31,.44)*(1.0 - smoothstep(.0,.07,depth)*.55)*(.7+.5*h2);
+    bg = vec3(.006,.010,.016);
+  } else {
+    float fade = 1.0 - smoothstep(.90,.985,p.y);
+    float ripple = noise(vec2(p.x*9.0 + sin(time*.4 + p.y*60.0)*.6, p.y*170.0 - time*1.3));
+    vec3 mirror = aurora(vec2(p.x + (noise(vec2(p.y*90.0, time*.8))-.5)*.035, water - (p.y-water)*2.4 - .02));
+    g = ripple > .62 ? 3.0 : h < .5 ? 1.0 : 2.0;
+    ink = (vec3(.14,.24,.36)*smoothstep(.35,.75,ripple) + mirror*.34 + vec3(.02,.03,.05))*fade;
+    bg = mirror*.09*fade;
+  }
+
+
+  for(int i=0;i<3;i++){
+    vec2 at = i == 0 ? vec2(.300,.882) : i == 1 ? vec2(.312,.882) : vec2(.412,.872);
+    if(length((p-at)*res/cell) < 1.2){ g = 5.0; ink = vec3(1.0,.62,.20)*(.8+.2*sin(time*3.0+float(i)*2.0)); }
+  }
+
+  float trip = floor((time+126.0)/150.0);
+  float run = mod(time+126.0, 150.0)/32.0;
+  if(run < 1.0){
+    float way = mod(trip, 2.0) < .5 ? 1.0 : -1.0;
+    float bx = way > 0.0 ? mix(-.10, 1.10, run) : mix(1.10, -.10, run);
+    float by = .925 + .0022*sin(time*1.3);
+    vec2 bd = p - vec2(bx, by);
+    if(bd.y > 0.0 && bd.y < .012 && abs(bd.x) < .042 - bd.y*1.4){
+      g = 8.0; ink = vec3(.50,.36,.27); bg = vec3(.040,.024,.018);
+    }
+    if(abs(bd.x) < .0028 && bd.y < 0.0 && bd.y > -.036){
+      g = 14.0; ink = vec3(.62,.58,.54);
+    }
+    float sail = (bd.y + .034)/.030;
+    if(sail > 0.0 && sail < 1.0 && -bd.x*way > .002 && -bd.x*way < .026*sail){
+      g = way > 0.0 ? 12.0 : 13.0; ink = vec3(.60,.66,.74); bg = vec3(.030,.038,.050);
+    }
+    if(length((bd - vec2(.026*way,-.007))*res/cell) < 1.3){
+      g = 9.0; ink = vec3(1.0,.74,.30); bg = vec3(.25,.12,.02);
+    }
+    float wake = -bd.x*way - .040;
+    if(wake > 0.0 && wake < .16 && abs(bd.y - .011) < .004 + wake*.05 && hash(id + floor(time*4.0)) > .35){
+      g = 3.0; ink = vec3(.45,.68,.82)*(1.0 - wake/.16);
+    }
+  }
+
+  ivec2 tp = ivec2(int(g)*int(cell.x), 0) + ivec2(uv*cell);
+  float a = texelFetch(atlas, tp, 0).a;
+  col = vec4(bg + ink*a, 1);
+}`;
+
+if (!gl) fail('This needs WebGL2. Open it in a recent Chrome, Edge, Firefox or Safari.');
+else {
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(sh));
+    gl.attachShader(prog, sh);
+  }
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  const uRes = gl.getUniformLocation(prog, 'res');
+  const uCell = gl.getUniformLocation(prog, 'cell');
+  const uTime = gl.getUniformLocation(prog, 'time');
+  const glyphs = [' ','·',':','-','=','+','x','V','#','*','Y','^','/','\\','|'];
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = Math.round(cv.clientWidth * dpr);
+    cv.height = Math.round(cv.clientHeight * dpr);
+    const css = Math.max(3.4, Math.min(7, Math.min(cv.clientWidth, cv.clientHeight) / 150));
+    const w = Math.max(5, Math.round(css * dpr)), h = Math.round(w * 1.2);
+    const a = document.createElement('canvas');
+    a.width = w * glyphs.length; a.height = h;
+    const x = a.getContext('2d');
+    x.fillStyle = '#fff';
+    x.font = `bold ${Math.round(h * 1.02)}px Consolas, Menlo, "DejaVu Sans Mono", monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    glyphs.forEach((ch, i) => x.fillText(ch, i * w + w / 2, h / 2, w));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform2f(uRes, cv.width, cv.height);
+    gl.uniform2f(uCell, w, h);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+  });
+  cv.addEventListener('click', () => paused = !paused);
+
+  let t = 4, last = 0;
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.min((now - last) / 1000, .05);
+    last = now;
+    if (!paused) t += dt;
+    gl.uniform1f(uTime, t);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  });
+}
+</script>
+</body>
+</html>
