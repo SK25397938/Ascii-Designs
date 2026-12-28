@@ -1,6 +1,6 @@
 # ASCII Designs
 
-Four animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+Five animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
 ![ASCII ocean waves washing onto a beach](Images/ocean.png)
 
@@ -9,6 +9,8 @@ Four animated scenes drawn entirely with text characters, using WebGL2 shaders. 
 ![ASCII northern lights over a dark shoreline and water](Images/Aurora.png)
 
 ![ASCII golden autumn tree standing in a dark lake at night, with leaves falling onto the water](Images/Autumn.png)
+
+![ASCII snow-capped Mount Fuji reflected in a lake](Images/Mountfuji.png)
 
 ## Scenes
 
@@ -52,6 +54,15 @@ A golden autumn tree stands beside a dark lake at night.
 - Ripples spreading across the lake
 - A text-character reflection shimmering beneath the tree
 
+### Mountain Lake (`ascii-mountain-lake.html`)
+
+Snow-capped Mount Fuji rises above a calm lake in ASCII art.
+
+- A detailed mountain and shoreline reflection
+- Animated water and atmospheric shading
+- Click or tap to pause or resume
+- Double-click to enter or exit fullscreen
+
 ## Run it
 
 No install or build step is needed. Download the project and open any of the HTML files in a recent version of Chrome, Edge, Firefox or Safari.
@@ -64,6 +75,8 @@ No install or build step is needed. Download the project and open any of the HTM
 | `Space` | Pauses or resumes the animation |
 | Click or tap (Aurora) | Pauses or resumes the animation |
 | Click or tap (Autumn Lake) | Pauses or resumes the animation |
+| Click or tap (Mountain Lake) | Pauses or resumes the animation |
+| Double-click (Mountain Lake) | Enters or exits fullscreen |
 | Mouse or finger (Sakura) | Pushes petals aside and startles birds and butterflies |
 
 If your system is set to reduce motion, the scenes start paused. Press `Space` to play them.
@@ -81,11 +94,13 @@ Ascii Designs/
 ├── ascii_sakura.html
 ├── ascii-aurora.html
 ├── ascii_autumn_lake.html
+├── ascii-mountain-lake.html
 └── Images/
     ├── ocean.png
     ├── Sakura.png
     ├── Aurora.png
-    └── Autumn.png
+    ├── Autumn.png
+    └── Mountfuji.png
 ```
 
 ## Built with
