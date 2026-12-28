@@ -6,7 +6,7 @@ Three animated scenes drawn entirely with text characters, using WebGL2 shaders.
 
 ![ASCII cherry blossom tree on a hill with a distant pagoda](Images/Sakura.png)
 
-![ASCII northern lights over a dark shoreline and water](Images/aurora.png)
+![ASCII northern lights over a dark shoreline and water](Images/Aurora.png)
 
 ## Scenes
 
@@ -71,7 +71,7 @@ Ascii Designs/
 └── Images/
     ├── ocean.png
     ├── Sakura.png
-    └── aurora.png
+    └── Aurora.png
 ```
 
 ## Built with
