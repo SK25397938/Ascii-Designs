@@ -1,6 +1,6 @@
 # ASCII Designs
 
-Five animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+Six animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
 ![ASCII ocean waves washing onto a beach](Images/ocean.png)
 
@@ -11,6 +11,8 @@ Five animated scenes drawn entirely with text characters, using WebGL2 shaders. 
 ![ASCII golden autumn tree standing in a dark lake at night, with leaves falling onto the water](Images/Autumn.png)
 
 ![ASCII snow-capped Mount Fuji reflected in a lake](Images/Mountfuji.png)
+
+![ASCII shrine stairway through a cedar forest](Images/Shrine.png)
 
 ## Scenes
 
@@ -63,6 +65,16 @@ Snow-capped Mount Fuji rises above a calm lake in ASCII art.
 - Click or tap to pause or resume
 - Double-click to enter or exit fullscreen
 
+### Shrine Stairway (`ascii_shrine_stairs.html`)
+
+A mossy stone torii and shrine stairway climb through a dark cedar forest.
+
+- Swaying cedar branches and drifting atmospheric particles
+- Stone lanterns and a sacred rope around the torii
+- Animated light and shadow across the stairway
+- Click or tap to pause or resume
+- Press `F` to enter or exit fullscreen
+
 ## Run it
 
 No install or build step is needed. Download the project and open any of the HTML files in a recent version of Chrome, Edge, Firefox or Safari.
@@ -77,6 +89,8 @@ No install or build step is needed. Download the project and open any of the HTM
 | Click or tap (Autumn Lake) | Pauses or resumes the animation |
 | Click or tap (Mountain Lake) | Pauses or resumes the animation |
 | Double-click (Mountain Lake) | Enters or exits fullscreen |
+| Click or tap (Shrine Stairway) | Pauses or resumes the animation |
+| `F` (Shrine Stairway) | Enters or exits fullscreen |
 | Mouse or finger (Sakura) | Pushes petals aside and startles birds and butterflies |
 
 If your system is set to reduce motion, the scenes start paused. Press `Space` to play them.
@@ -95,12 +109,14 @@ Ascii Designs/
 ├── ascii-aurora.html
 ├── ascii_autumn_lake.html
 ├── ascii-mountain-lake.html
+├── ascii_shrine_stairs.html
 └── Images/
     ├── ocean.png
     ├── Sakura.png
     ├── Aurora.png
     ├── Autumn.png
-    └── Mountfuji.png
+    ├── Mountfuji.png
+    └── Shrine.png
 ```
 
 ## Built with

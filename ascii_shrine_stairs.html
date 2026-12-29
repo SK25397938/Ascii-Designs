@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Shrine Stairway</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+p{color:#cdc;font:16px monospace;padding:24px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="ASCII art of a mossy stone torii with a sacred rope, stone lanterns and a long stairway climbing through a cedar forest"></canvas>
+<script>
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', {antialias:false});
+const mk = () => document.createElement('canvas');
+let seed = 7;
+const sr = () => (seed = seed*16807 % 2147483647) / 2147483647;
+const R = (a,b) => a + sr()*(b-a);
+const hsl = (h,s,l) => `hsl(${h},${s}%,${l}%)`;
+
+const VS = `#version 300 es
+void main(){ gl_Position = vec4(vec2((gl_VertexID<<1)&2, gl_VertexID&2)*2.0-1.0, 0, 1); }`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 res, cell, off;
+uniform float sc, time;
+uniform sampler2D atlas, scene;
+out vec4 col;
+float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.0),f.x), f.y);
+}
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, res.y-gl_FragCoord.y);
+  vec2 id = floor(p/cell), fr = fract(p/cell);
+  vec2 uv = (id+.5)*cell/res;
+  vec2 d = ((id+.5)*cell-off)/sc;           // position in photo coordinates
+  float h = hash(id);
+  float water = smoothstep(405.0,420.0,d.y);
+  float wave = noise(vec2(d.x*.04+time*.25, d.y*.3-time*1.1));
+  vec2 uvw = uv + water*vec2((wave-.5)*5.0*sc/res.x, 0);
+  vec3 c = texture(scene, uvw).rgb;
+  if(water > 0.0){
+    float depth = clamp((d.y-408.0)/62.0, 0.0, 1.0);
+    vec2 m = vec2(d.x + (wave-.5)*(2.0+7.0*depth), 402.0 - (d.y-408.0)*3.5);
+    vec3 r = texture(scene, (m*sc+off)/res).rgb;
+    float open = 1.0 - smoothstep(.11,.24,dot(c, vec3(.3,.59,.11)));   // stones stay solid
+    c = mix(c, r*vec3(.72,.82,.9), water*open*(.68-.3*depth));
+  }
+  // drifting mist around the upper stairs, and soft light from above
+  float mist = noise(d*.018+vec2(time*.07,0)) * noise(d*.047-vec2(time*.11,0));
+  c += vec3(.20,.27,.25)*mist*exp(-pow((d.y-235.0)/75.0,2.0));
+  float beam = noise(vec2((d.x+d.y*.45)*.035, time*.08));
+  c += vec3(.10,.13,.08)*smoothstep(.55,.9,beam)*(1.0-smoothstep(60.0,380.0,d.y));
+  float mx = max(c.r,max(c.g,c.b)), mn = min(c.r,min(c.g,c.b));
+  float lum = dot(c, vec3(.3,.59,.11));
+  float g;
+  if(water > .5 && wave > .68){ g = 7.0; c += vec3(.06,.09,.11); }
+  else if(c.g > c.r*1.08 && lum > .24) g = 17.0 + floor(h*6.0);      // leaves
+  else if(lum > .72) g = 23.0 + floor(h*3.0);                          // paper, light
+  else if(mx-mn < .13 && lum > .22) g = 11.0 + floor(h*6.0);           // stone
+  else g = floor(clamp(lum*24.0 + h*2.0 - .5, 0.0, 10.0));
+  vec3 ink = min(c*1.38+.02, vec3(1)), bg = c*.62;
+  float a = texelFetch(atlas, ivec2(int(g)*int(cell.x),0)+ivec2(fr*cell), 0).a;
+  float vig = 1.0 - .45*smoothstep(.35,.85,length(uv-.5));
+  col = vec4(mix(bg,ink,a)*vig, 1);
+}`;
+
+const glyphs = [...' ··.::-~=++#%&8@HYvVyx*|!{'];
+
+function poly(x, color, ...p) {
+  x.fillStyle = color; x.beginPath(); x.moveTo(p[0],p[1]);
+  for (let i=2;i<p.length;i+=2) x.lineTo(p[i],p[i+1]);
+  x.fill();
+}
+function dot(x, px, py, rx, ry, color, a=0) {
+  x.fillStyle = color; x.beginPath(); x.ellipse(px,py,rx,ry,a,0,7); x.fill();
+}
+// speckled lichen and moss over a stone rectangle
+function rough(x, px, py, w, h, base, moss=0) {
+  x.fillStyle = base; x.fillRect(px,py,w,h);
+  for (let i=0;i<w*h/22;i++) dot(x, px+R(1,w-1), py+R(1,h-1), R(.8,2.6), R(.8,2), hsl(R(70,120),R(4,16),R(20,62)));
+  for (let i=0;i<w*moss;i++) dot(x, px+R(0,w), py+R(-2,4), R(1.5,4), R(1,3), hsl(R(68,92),R(40,60),R(18,38)));
+}
+function leafShape(x, px, py, s, ang, color) {
+  dot(x, px, py, s*1.6, s*.7, color, ang);
+}
+
+// foliage: x, y, radius x, radius y, count, lightness
+const maples = [[40,22,75,42,190,42],[118,38,70,38,170,48],[170,12,55,25,90,36],[150,75,32,20,45,50],
+  [8,85,35,45,60,34],[350,120,58,45,170,46],[322,165,45,30,110,50],[372,60,35,50,70,32],
+  [345,205,35,22,60,38]];
+const shrubs = [[62,300,38,20,80,36],[105,325,24,18,45,28],[30,385,40,22,60,22],[252,352,26,24,60,24],
+  [350,395,45,35,120,32],[318,425,45,18,60,38],[55,412,40,12,35,26],[375,330,25,45,60,28]];
+
+let tufts = [];
+function buildTufts(minX, maxX, minY) {
+  tufts = [];
+  const add = ([cx,cy,rx,ry,n,l], dim=0) => {
+    for (let i=0;i<n;i++) {
+      const a = R(0,6.28), r = Math.sqrt(sr()), y = cy+Math.sin(a)*ry*r;
+      tufts.push({x:cx+Math.cos(a)*rx*r, y, s:R(1.6,3.6), a:R(-1,1), p:R(0,6.28),
+        c:hsl(R(72,100), R(48,72), Math.max(10, l-dim+R(-10,14) - (y-cy)/ry*7))});
+    }
+  };
+  maples.forEach(m => add(m));
+  shrubs.forEach(m => add(m));
+  // extend the forest to fill wide screens
+  for (let x=minX; x<maxX; x+=38) {
+    if (x>-30 && x<415) continue;
+    add([x+R(-20,20), R(minY,130), R(30,60), R(20,40), 90, 36], 8);
+    add([x+R(-20,20), R(370,430), R(30,50), R(15,30), 60, 26]);
+  }
+}
+
+function drawStatic(x, minX, maxX, minY) {
+  const W = maxX-minX;
+  const sky = x.createLinearGradient(0,0,0,470);
+  sky.addColorStop(0,'#08160f'); sky.addColorStop(.5,'#152a20'); sky.addColorStop(1,'#0d140e');
+  x.fillStyle = sky; x.fillRect(minX, minY, W, 480-minY);
+  // distant leaves and cedar trunks
+  for (let i=0;i<W*(330-minY)/140;i++)
+    dot(x, R(minX,maxX), R(minY,330), R(2,7), R(1,4), hsl(R(105,160),R(20,40),R(5,19)), R(-1,1));
+  for (let px=minX; px<maxX; px+=R(16,42)) {
+    const w = R(3,13);
+    x.fillStyle = hsl(R(20,60),R(8,18),R(8,17)); x.fillRect(px,minY,w,340-minY);
+    x.fillStyle = 'rgba(150,160,130,.12)'; x.fillRect(px,minY,w*.3,340-minY);
+  }
+  const glow = x.createRadialGradient(128,200,5,128,200,115);
+  glow.addColorStop(0,'rgba(120,165,140,.45)'); glow.addColorStop(1,'rgba(120,165,140,0)');
+  x.fillStyle = glow; x.fillRect(0,80,260,240);
+  // mossy banks
+  poly(x,'#132010', minX,300, 60,275, 108,232, 130,232, 170,265, 230,300, 300,330, 380,300, maxX,320, maxX,420, minX,420);
+  for (let i=0;i<W*4;i++) {
+    const px = R(minX,maxX), py = R(285,412);
+    dot(x,px,py,R(1,4),R(1,2.5),hsl(R(68,115),R(30,55),R(7,27)));
+  }
+  // near cedar trunks
+  for (const [tx,w,bottom] of [[48,30,385],[97,13,300],[232,20,315],[282,22,330],[345,12,320]]) {
+    poly(x,'#2b241c', tx-w*.4,minY, tx+w*.4,minY, tx+w*.55,bottom, tx-w*.6,bottom);
+    for (let i=0;i<w*(bottom-minY)/28;i++)
+      { x.fillStyle = hsl(R(20,75),R(10,25),R(8,30)); x.fillRect(tx+R(-.4,.4)*w, R(minY,bottom), 1.5, R(5,16)); }
+  }
+  // stairway
+  const N = 30;
+  for (let i=0;i<N;i++) {
+    const a = i/N, b = (i+1)/N;
+    const y = 232+170*a**1.25, y2 = 232+170*b**1.25, h = y2-y;
+    const L = 108+9*b, Rt = 134+112*b**1.4;
+    poly(x,'#191f1c', L,y, Rt,y, Rt,y2, L,y2);
+    poly(x,hsl(140,7,27+a*14), L,y, Rt,y, Rt,y+h*.38, L,y+h*.38);
+    for (let k=0;k<3+b*6;k++) {
+      dot(x, k%2 ? L+R(-3,7) : Rt+R(-8,4), y+R(0,h), R(2,5), R(1,3), hsl(R(72,95),50,R(18,36)));
+      dot(x, R(L,Rt), y+h*.4, R(1,4), 1, hsl(R(75,140),14,R(14,42)));
+    }
+  }
+  // foreground: wet stones
+  x.fillStyle = '#0b1210'; x.fillRect(minX,408,W,80);
+  rough(x, 70,397, 190,13, '#59625a', .4);
+  for (let i=0;i<W*.3;i++) {
+    const px = R(minX,maxX), py = R(414,474), r = R(4,12)*(py/450);
+    if (px>60 && px<325 && sr()<.85) continue;
+    dot(x,px,py,r,r*.42,hsl(R(130,200),R(5,14),R(10,25)));
+    dot(x,px-r*.1,py-r*.18,r*.6,r*.14,hsl(190,12,R(26,48)));
+    if (sr()<.2) dot(x,px+R(-6,6),py-2,R(1,4),1.5,hsl(85,45,R(20,34)));
+  }
+  // torii: pillars, then beams
+  for (const [px,top] of [[101,198],[278,196]]) {
+    poly(x,'#4d564d', px-9,top, px+9,top, px+13,398, px-13,398);
+    for (let i=0;i<230;i++) dot(x, px+R(-9,9), R(top,394), R(.8,3), R(1,4), hsl(R(75,125),R(5,35),R(20,66)));
+    rough(x, px-17,390, 34,14, '#3c463c', .5);
+  }
+  rough(x, 66,214, 236,14, '#737b70', .25);
+  rough(x, 181,197, 14,18, '#8a9284');
+  poly(x,'#59624f', 62,174, 80,181, 190,184, 305,181, 324,175, 318,197, 190,199, 68,196);
+  rough(x, 70,183, 246,13, '#5d665a');
+  for (let i=0;i<420;i++) {
+    const px = R(63,322);
+    dot(x, px, 181+R(-3,5)-Math.abs(px-192)**3/400000, R(1,4), R(1,3), hsl(R(70,92),R(40,62),R(17,39)));
+  }
+  // cracks and hanging moss on the gate
+  for (let i=0;i<70;i++) {
+    let px = i%2 ? R(94,108) : R(271,285), py = R(230,380);
+    x.strokeStyle = 'rgba(15,20,15,.7)'; x.lineWidth = .9; x.beginPath(); x.moveTo(px,py);
+    for (let k=0;k<3;k++) x.lineTo(px+=R(-2,2), py+=R(2,6));
+    x.stroke();
+  }
+  for (let i=0;i<110;i++) {
+    x.fillStyle = hsl(R(70,95),R(30,55),R(20,38));
+    x.fillRect(R(68,314), i%3 ? 196 : 227, 1.2, R(2,9));
+  }
+  // ferns along the banks
+  for (const [cx,cy,s] of [[68,394,1],[128,385,.7],[258,392,.9],[292,372,.6],[368,412,1.1],[12,420,1.2],[238,330,.5],[88,335,.6]]) {
+    for (let f=0;f<7;f++) {
+      const a = -3.0+f*.47+R(-.15,.15), len = R(18,32)*s;
+      for (let k=2;k<len;k+=2.4) {
+        const u = k/len, px = cx+Math.cos(a)*k, py = cy+Math.sin(a)*k+u*u*len*.45;
+        for (const side of [-1,1])
+          leafShape(x, px, py, (1-u)*2.6*s+.6, a+side*1.1, hsl(R(88,112),R(42,62),R(24,44)));
+      }
+    }
+  }
+  // stone lanterns: centre, base y, scale
+  for (const [cx,by,s] of [[329,408,1],[21,400,.88],[255,318,.34]]) {
+    x.save(); x.translate(cx,by); x.scale(s,s);
+    rough(x,-40,-34, 80,34, '#4b534a', .25);
+    rough(x,-30,-60, 60,26, '#666e64', .2);
+    dot(x,0,-72,24,14,'#7a8278');
+    rough(x,-10,-122, 20,50, '#737b72');
+    rough(x,-25,-134, 50,12, '#828a80');
+    rough(x,-19,-168, 38,34, '#767e74');
+    x.fillStyle = '#10140f'; x.fillRect(-9,-161,18,20);
+    poly(x,'#848c80', -44,-166, -16,-188, 16,-188, 44,-166);
+    for (let i=0;i<45;i++) dot(x, R(-30,30), R(-188,-170), R(1,5), R(1,3), hsl(R(72,95),45,R(20,42)));
+    dot(x,0,-198,9,11,'#8b9387');
+    x.restore();
+  }
+  // red blossoms beside the right lantern
+  for (let i=0;i<75;i++) {
+    const px = 298+R(-15,15), py = 292+R(-17,17);
+    if (i%12===0) { x.strokeStyle='#3d5a26'; x.lineWidth=1.5; x.beginPath(); x.moveTo(300,345); x.lineTo(px,py); x.stroke(); }
+    leafShape(x,px,py,R(1,2.6),R(0,6),hsl(R(0,16),R(70,88),R(38,60)));
+  }
+}
+
+function drawLive(x, t, falling, dt, minY) {
+  // lantern flames
+  for (const [px,py,r] of [[329,257,22],[21,268,19],[255,264,9]]) {
+    const k = .42+.12*Math.sin(t*3+px)+.05*Math.sin(t*11+px);
+    const g = x.createRadialGradient(px,py,1,px,py,r);
+    g.addColorStop(0,`rgba(255,190,90,${k})`); g.addColorStop(1,'rgba(255,160,60,0)');
+    x.fillStyle = g; x.fillRect(px-r,py-r,r*2,r*2);
+  }
+  for (let i=0;i<34;i++) {
+    const px = 30+(i*97)%330 + Math.sin(t*.3+i)*4, py = 414+(i*41)%55;
+    leafShape(x, px, py, 1.6+(py-410)/40, i+Math.sin(t*.2+i)*.4, hsl(62+(i*13)%35, 55, 38+(i*7)%18));
+  }
+  for (let i=0;i<4;i++) {
+    const age = (t*.22+i*.27)%1, px = [120,230,175,285][i], py = [428,447,462,424][i];
+    x.strokeStyle = `rgba(150,185,190,${.35*(1-age)})`; x.lineWidth = 1.4;
+    x.beginPath(); x.ellipse(px,py,4+age*26,1+age*6,0,0,7); x.stroke();
+  }
+  // sacred rope with straw tassels and paper streamers
+  const rope = u => {
+    const v = 1-u, sag = 281+Math.sin(t*.9)*2;
+    return [v*v*92+2*v*u*180+u*u*288, v*v*215+2*v*u*sag+u*u*212];
+  };
+  [.2,.29,.35,.43,.5,.57,.65,.73,.8].forEach((u,i) => {
+    const [px,py] = rope(u), s = Math.sin(t*1.7+i*1.3)*2.5;
+    if (i%2) {
+      x.strokeStyle = '#f3f2e8'; x.lineWidth = 4.5; x.beginPath(); x.moveTo(px,py);
+      for (let k=1;k<5;k++) x.lineTo(px+(k%2?3.5:-3)+s*k/4, py+k*6.5);
+      x.stroke();
+    } else {
+      poly(x,'#d6c291', px-1.5,py, px+1.5,py, px+5+s,py+24, px-5+s,py+24);
+    }
+  });
+  for (let i=0;i<=70;i++) {
+    const [px,py] = rope(i/70);
+    dot(x,px,py,3.4,3.4, i%3 ? '#b9a878' : '#7d7050');
+  }
+  for (const u of tufts)
+    leafShape(x, u.x+Math.sin(t*1.1+u.p+u.x*.02)*1.6, u.y+Math.sin(t*1.6+u.p)*.9,
+      u.s, u.a+Math.sin(t*1.3+u.p)*.25, u.c);
+  for (const f of falling) {
+    f.y += f.v*dt;
+    if (f.y > f.end) { f.y = R(minY,60); f.x0 = R(f.lo,f.hi); }
+    leafShape(x, f.x0+Math.sin(t*.9+f.p)*18, f.y, 2.6, t*2+f.p, f.c);
+  }
+}
+
+if (!gl) document.body.innerHTML = '<p>This needs WebGL2. Open it in a recent Chrome, Edge, Firefox or Safari.</p>';
+else {
+  const prog = gl.createProgram();
+  for (const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s,src); gl.compileShader(s); gl.attachShader(prog,s);
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog,n);
+  [0,1].forEach(unit => {
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+  });
+  const upload = (unit,img) => {
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+  };
+  gl.uniform1i(U('atlas'),0); gl.uniform1i(U('scene'),1);
+
+  const back = mk(), frameC = mk();
+  let view, falling, top;
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio||1, 2);
+    const W = cv.width = Math.round(cv.clientWidth*dpr), H = cv.height = Math.round(cv.clientHeight*dpr);
+    const cw = Math.max(3, Math.round(3.1*dpr)), ch = Math.round(cw*1.3);
+    const a = mk(); a.width = cw*glyphs.length; a.height = ch;
+    const x = a.getContext('2d');
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `bold ${ch}px Consolas, Menlo, monospace`;
+    glyphs.forEach((g,i) => x.fillText(g, i*cw+cw/2, ch/2, cw));
+    upload(0,a);
+    const sc = Math.min(H/470, W/370), ox = W/2-192*sc, oy = H-470*sc;
+    back.width = frameC.width = Math.ceil(W/cw);
+    back.height = frameC.height = Math.ceil(H/ch);
+    // map texture pixels exactly onto the screen
+    view = [sc*back.width/W, 0, 0, sc*back.height/H, ox*back.width/W, oy*back.height/H];
+    const minX = -ox/sc, maxX = (W-ox)/sc;
+    top = -oy/sc;
+    seed = 7;
+    const b = back.getContext('2d'); b.setTransform(...view);
+    drawStatic(b, minX, maxX, top);
+    buildTufts(minX, maxX, top);
+    falling = Array.from({length:Math.round((maxX-minX)/16)}, () => {
+      const x0 = R(minX,maxX);
+      return {x0, lo:minX, hi:maxX, y:R(top,440), end:R(400,465), v:R(14,34), p:R(0,6.28), c:hsl(R(68,95),R(55,75),R(36,62))};
+    });
+    gl.viewport(0,0,W,H);
+    gl.uniform2f(U('res'),W,H); gl.uniform2f(U('cell'),cw,ch);
+    gl.uniform2f(U('off'),ox,oy); gl.uniform1f(U('sc'),sc);
+  }
+
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+    if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  });
+  cv.addEventListener('click', () => paused = !paused);
+  cv.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.());
+  addEventListener('resize', resize);
+  resize();
+
+  let t = 10, last = 0;
+  requestAnimationFrame(function frame(now) {
+    const dt = paused ? 0 : Math.min((now-last)/1000, .05);
+    last = now; t += dt;
+    const x = frameC.getContext('2d');
+    x.resetTransform(); x.drawImage(back,0,0); x.setTransform(...view);
+    drawLive(x, t, falling, dt, top);
+    upload(1,frameC);
+    gl.uniform1f(U('time'), t);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    requestAnimationFrame(frame);
+  });
+}
+</script>
+</body>
+</html>
