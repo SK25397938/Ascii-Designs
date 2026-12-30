@@ -39,7 +39,7 @@ void main(){
   vec2 p = vec2(gl_FragCoord.x, res.y-gl_FragCoord.y);
   vec2 id = floor(p/cell), fr = fract(p/cell);
   vec2 uv = (id+.5)*cell/res;
-  vec2 d = ((id+.5)*cell-off)/sc;           // position in photo coordinates
+  vec2 d = ((id+.5)*cell-off)/sc;
   float h = hash(id);
   float water = smoothstep(405.0,420.0,d.y);
   float wave = noise(vec2(d.x*.04+time*.25, d.y*.3-time*1.1));
@@ -49,10 +49,9 @@ void main(){
     float depth = clamp((d.y-408.0)/62.0, 0.0, 1.0);
     vec2 m = vec2(d.x + (wave-.5)*(2.0+7.0*depth), 402.0 - (d.y-408.0)*3.5);
     vec3 r = texture(scene, (m*sc+off)/res).rgb;
-    float open = 1.0 - smoothstep(.11,.24,dot(c, vec3(.3,.59,.11)));   // stones stay solid
+    float open = 1.0 - smoothstep(.11,.24,dot(c, vec3(.3,.59,.11)));
     c = mix(c, r*vec3(.72,.82,.9), water*open*(.68-.3*depth));
   }
-  // drifting mist around the upper stairs, and soft light from above
   float mist = noise(d*.018+vec2(time*.07,0)) * noise(d*.047-vec2(time*.11,0));
   c += vec3(.20,.27,.25)*mist*exp(-pow((d.y-235.0)/75.0,2.0));
   float beam = noise(vec2((d.x+d.y*.45)*.035, time*.08));
@@ -61,9 +60,9 @@ void main(){
   float lum = dot(c, vec3(.3,.59,.11));
   float g;
   if(water > .5 && wave > .68){ g = 7.0; c += vec3(.06,.09,.11); }
-  else if(c.g > c.r*1.08 && lum > .24) g = 17.0 + floor(h*6.0);      // leaves
-  else if(lum > .72) g = 23.0 + floor(h*3.0);                          // paper, light
-  else if(mx-mn < .13 && lum > .22) g = 11.0 + floor(h*6.0);           // stone
+  else if(c.g > c.r*1.08 && lum > .24) g = 17.0 + floor(h*6.0);
+  else if(lum > .72) g = 23.0 + floor(h*3.0);
+  else if(mx-mn < .13 && lum > .22) g = 11.0 + floor(h*6.0);
   else g = floor(clamp(lum*24.0 + h*2.0 - .5, 0.0, 10.0));
   vec3 ink = min(c*1.38+.02, vec3(1)), bg = c*.62;
   float a = texelFetch(atlas, ivec2(int(g)*int(cell.x),0)+ivec2(fr*cell), 0).a;
@@ -81,7 +80,6 @@ function poly(x, color, ...p) {
 function dot(x, px, py, rx, ry, color, a=0) {
   x.fillStyle = color; x.beginPath(); x.ellipse(px,py,rx,ry,a,0,7); x.fill();
 }
-// speckled lichen and moss over a stone rectangle
 function rough(x, px, py, w, h, base, moss=0) {
   x.fillStyle = base; x.fillRect(px,py,w,h);
   for (let i=0;i<w*h/22;i++) dot(x, px+R(1,w-1), py+R(1,h-1), R(.8,2.6), R(.8,2), hsl(R(70,120),R(4,16),R(20,62)));
@@ -90,8 +88,6 @@ function rough(x, px, py, w, h, base, moss=0) {
 function leafShape(x, px, py, s, ang, color) {
   dot(x, px, py, s*1.6, s*.7, color, ang);
 }
-
-// foliage: x, y, radius x, radius y, count, lightness
 const maples = [[40,22,75,42,190,42],[118,38,70,38,170,48],[170,12,55,25,90,36],[150,75,32,20,45,50],
   [8,85,35,45,60,34],[350,120,58,45,170,46],[322,165,45,30,110,50],[372,60,35,50,70,32],
   [345,205,35,22,60,38]];
@@ -110,7 +106,6 @@ function buildTufts(minX, maxX, minY) {
   };
   maples.forEach(m => add(m));
   shrubs.forEach(m => add(m));
-  // extend the forest to fill wide screens
   for (let x=minX; x<maxX; x+=38) {
     if (x>-30 && x<415) continue;
     add([x+R(-20,20), R(minY,130), R(30,60), R(20,40), 90, 36], 8);
@@ -123,7 +118,6 @@ function drawStatic(x, minX, maxX, minY) {
   const sky = x.createLinearGradient(0,0,0,470);
   sky.addColorStop(0,'#08160f'); sky.addColorStop(.5,'#152a20'); sky.addColorStop(1,'#0d140e');
   x.fillStyle = sky; x.fillRect(minX, minY, W, 480-minY);
-  // distant leaves and cedar trunks
   for (let i=0;i<W*(330-minY)/140;i++)
     dot(x, R(minX,maxX), R(minY,330), R(2,7), R(1,4), hsl(R(105,160),R(20,40),R(5,19)), R(-1,1));
   for (let px=minX; px<maxX; px+=R(16,42)) {
@@ -134,19 +128,16 @@ function drawStatic(x, minX, maxX, minY) {
   const glow = x.createRadialGradient(128,200,5,128,200,115);
   glow.addColorStop(0,'rgba(120,165,140,.45)'); glow.addColorStop(1,'rgba(120,165,140,0)');
   x.fillStyle = glow; x.fillRect(0,80,260,240);
-  // mossy banks
   poly(x,'#132010', minX,300, 60,275, 108,232, 130,232, 170,265, 230,300, 300,330, 380,300, maxX,320, maxX,420, minX,420);
   for (let i=0;i<W*4;i++) {
     const px = R(minX,maxX), py = R(285,412);
     dot(x,px,py,R(1,4),R(1,2.5),hsl(R(68,115),R(30,55),R(7,27)));
   }
-  // near cedar trunks
   for (const [tx,w,bottom] of [[48,30,385],[97,13,300],[232,20,315],[282,22,330],[345,12,320]]) {
     poly(x,'#2b241c', tx-w*.4,minY, tx+w*.4,minY, tx+w*.55,bottom, tx-w*.6,bottom);
     for (let i=0;i<w*(bottom-minY)/28;i++)
       { x.fillStyle = hsl(R(20,75),R(10,25),R(8,30)); x.fillRect(tx+R(-.4,.4)*w, R(minY,bottom), 1.5, R(5,16)); }
   }
-  // stairway
   const N = 30;
   for (let i=0;i<N;i++) {
     const a = i/N, b = (i+1)/N;
@@ -159,7 +150,6 @@ function drawStatic(x, minX, maxX, minY) {
       dot(x, R(L,Rt), y+h*.4, R(1,4), 1, hsl(R(75,140),14,R(14,42)));
     }
   }
-  // foreground: wet stones
   x.fillStyle = '#0b1210'; x.fillRect(minX,408,W,80);
   rough(x, 70,397, 190,13, '#59625a', .4);
   for (let i=0;i<W*.3;i++) {
@@ -169,7 +159,6 @@ function drawStatic(x, minX, maxX, minY) {
     dot(x,px-r*.1,py-r*.18,r*.6,r*.14,hsl(190,12,R(26,48)));
     if (sr()<.2) dot(x,px+R(-6,6),py-2,R(1,4),1.5,hsl(85,45,R(20,34)));
   }
-  // torii: pillars, then beams
   for (const [px,top] of [[101,198],[278,196]]) {
     poly(x,'#4d564d', px-9,top, px+9,top, px+13,398, px-13,398);
     for (let i=0;i<230;i++) dot(x, px+R(-9,9), R(top,394), R(.8,3), R(1,4), hsl(R(75,125),R(5,35),R(20,66)));
@@ -183,7 +172,6 @@ function drawStatic(x, minX, maxX, minY) {
     const px = R(63,322);
     dot(x, px, 181+R(-3,5)-Math.abs(px-192)**3/400000, R(1,4), R(1,3), hsl(R(70,92),R(40,62),R(17,39)));
   }
-  // cracks and hanging moss on the gate
   for (let i=0;i<70;i++) {
     let px = i%2 ? R(94,108) : R(271,285), py = R(230,380);
     x.strokeStyle = 'rgba(15,20,15,.7)'; x.lineWidth = .9; x.beginPath(); x.moveTo(px,py);
@@ -194,7 +182,6 @@ function drawStatic(x, minX, maxX, minY) {
     x.fillStyle = hsl(R(70,95),R(30,55),R(20,38));
     x.fillRect(R(68,314), i%3 ? 196 : 227, 1.2, R(2,9));
   }
-  // ferns along the banks
   for (const [cx,cy,s] of [[68,394,1],[128,385,.7],[258,392,.9],[292,372,.6],[368,412,1.1],[12,420,1.2],[238,330,.5],[88,335,.6]]) {
     for (let f=0;f<7;f++) {
       const a = -3.0+f*.47+R(-.15,.15), len = R(18,32)*s;
@@ -205,7 +192,6 @@ function drawStatic(x, minX, maxX, minY) {
       }
     }
   }
-  // stone lanterns: centre, base y, scale
   for (const [cx,by,s] of [[329,408,1],[21,400,.88],[255,318,.34]]) {
     x.save(); x.translate(cx,by); x.scale(s,s);
     rough(x,-40,-34, 80,34, '#4b534a', .25);
@@ -220,7 +206,6 @@ function drawStatic(x, minX, maxX, minY) {
     dot(x,0,-198,9,11,'#8b9387');
     x.restore();
   }
-  // red blossoms beside the right lantern
   for (let i=0;i<75;i++) {
     const px = 298+R(-15,15), py = 292+R(-17,17);
     if (i%12===0) { x.strokeStyle='#3d5a26'; x.lineWidth=1.5; x.beginPath(); x.moveTo(300,345); x.lineTo(px,py); x.stroke(); }
@@ -229,7 +214,6 @@ function drawStatic(x, minX, maxX, minY) {
 }
 
 function drawLive(x, t, falling, dt, minY) {
-  // lantern flames
   for (const [px,py,r] of [[329,257,22],[21,268,19],[255,264,9]]) {
     const k = .42+.12*Math.sin(t*3+px)+.05*Math.sin(t*11+px);
     const g = x.createRadialGradient(px,py,1,px,py,r);
@@ -245,7 +229,6 @@ function drawLive(x, t, falling, dt, minY) {
     x.strokeStyle = `rgba(150,185,190,${.35*(1-age)})`; x.lineWidth = 1.4;
     x.beginPath(); x.ellipse(px,py,4+age*26,1+age*6,0,0,7); x.stroke();
   }
-  // sacred rope with straw tassels and paper streamers
   const rope = u => {
     const v = 1-u, sag = 281+Math.sin(t*.9)*2;
     return [v*v*92+2*v*u*180+u*u*288, v*v*215+2*v*u*sag+u*u*212];
@@ -311,7 +294,6 @@ else {
     const sc = Math.min(H/470, W/370), ox = W/2-192*sc, oy = H-470*sc;
     back.width = frameC.width = Math.ceil(W/cw);
     back.height = frameC.height = Math.ceil(H/ch);
-    // map texture pixels exactly onto the screen
     view = [sc*back.width/W, 0, 0, sc*back.height/H, ox*back.width/W, oy*back.height/H];
     const minX = -ox/sc, maxX = (W-ox)/sc;
     top = -oy/sc;

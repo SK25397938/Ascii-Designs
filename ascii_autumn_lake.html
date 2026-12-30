@@ -64,7 +64,6 @@ void main(){
     }
     g = abs(ring) > .18 ? 3.0 : wave > .66 ? 2.0 : h > .9 ? 1.0 : 0.0;
   }
-  // golden halo gathered from nearby foliage
   vec3 halo = vec3(0);
   for(int k=1;k<=3;k++) for(int i=0;i<8;i++){
     float an = float(i)*.785 + float(k)*.4;
@@ -94,8 +93,6 @@ void main(){
   float vig = 1.0 - .35*smoothstep(.35,.85,length(uv-.5));
   col = vec4(mix(bg, ink, a)*vig, 1);
 }`;
-
-// limbs traced in a 1000 x 562 space: start width, end width, points
 const limbs = [
   [15,2, 505,396, 478,411, 445,413, 405,426, 355,427, 292,440],
   [15,2, 511,396, 536,412, 572,415, 612,429, 668,427, 722,439],
@@ -115,7 +112,6 @@ const limbs = [
   [5,1, 448,282, 445,240, 420,215, 385,182, 325,160],
   [5,1, 502,232, 530,205, 570,190, 620,150],
 ];
-// foliage clumps: centre x, y, radius x, radius y
 const crown = [[445,85,45,35],[510,110,75,45],[560,90,35,30],[420,140,60,40],[500,165,95,55],
   [590,155,45,35],[350,180,55,38],[405,215,75,40],[310,220,35,22],[600,205,75,42],
   [660,200,40,45],[685,245,28,18],[355,255,45,30],[555,225,60,38],[640,265,45,32],
@@ -138,8 +134,6 @@ function drawSprigs(sx, sy) {
       leaf(x, rnd(12,-12), rnd(9,-9), rnd(2.5,1.3), rnd(6.283), `hsl(${rnd(54,45)},${rnd(58,42)}%,${rnd(72,32)}%)`);
   }
 }
-
-// weeping strands, each hung from the underside of the foliage
 const strands = [];
 for (let x=285; x<=705; x+=rnd(9,5)) {
   const above = tufts.filter(u => Math.abs(u.x-x) < 12);
@@ -157,7 +151,6 @@ function drawWood(x) {
     const n = p.length/2 - 1;
     for (let i=0;i<n;i++) line(p[i*2],p[i*2+1],p[i*2+2],p[i*2+3], w0+(w1-w0)*i/n);
   }
-  // thin twigs reaching from the nearest limb joint to each tuft
   const joints = limbs.flatMap(([,, ...p]) => p.slice(8).reduce((o,v,i,q) => (i%2 || o.push([v,q[i+1]]), o), []));
   tufts.forEach((t,i) => {
     if (i%4) return;
@@ -184,7 +177,6 @@ function leaf(x, px, py, s, ang, colr, flat=1) {
   x.fill(); x.restore();
 }
 const gold = () => `hsl(${rnd(54,45)},${rnd(58,42)}%,${rnd(68,42)}%)`;
-// a resting place inside the ring of fallen leaves, clear of the trunk
 function spot() {
   for (;;) {
     const a = rnd(6.283), r = Math.sqrt(rnd());
@@ -242,7 +234,6 @@ else {
     const sc = Math.min(H/562, W/470), ox = W/2-500*sc, oy = (H-562*sc)/2;
     view = [sc/cw, 0, 0, sc/ch, ox/cw, oy/ch];
     for (const c of [wood, treeC, leafC]) { c.width = Math.ceil(W/cw); c.height = Math.ceil(H/ch); }
-    // match the texture to the exact screen-to-cell ratio
     view = [sc*wood.width/W, 0, 0, sc*wood.height/H, ox*wood.width/W, oy*wood.height/H];
     const w = wood.getContext('2d'); w.setTransform(...view); drawWood(w);
     drawSprigs(view[0], view[3]);
@@ -265,7 +256,7 @@ else {
     const a = treeC.getContext('2d');
     a.resetTransform(); a.clearRect(0,0,treeC.width,treeC.height);
     const baseY = 405*view[3] + view[5];
-    a.setTransform(1,0,-bend,1,bend*baseY,0);   // lean from the trunk base
+    a.setTransform(1,0,-bend,1,bend*baseY,0);
     a.drawImage(wood,0,0); a.transform(...view);
     for (const u of tufts) {
       const g = gust(t,u.x);
@@ -275,7 +266,7 @@ else {
     }
     for (const w of strands)
       for (let d=0; d<w.len; d+=5.5) {
-        const f = d/w.len;   // the loose end swings furthest
+        const f = d/w.len;
         const x = w.x + Math.sin(t*.8 + w.p - f*1.6)*2*f*f + gust(t-f*.5,w.x)*26*f*f + Math.sin(d*.3+w.p)*1.2;
         leaf(a, x, w.y+d, 2.8-1.3*f, 1.57+Math.sin(d+w.p)*.5, w.c);
       }

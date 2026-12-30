@@ -1,6 +1,6 @@
 # ASCII Designs
 
-Six animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+Eight animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
 ![ASCII ocean waves washing onto a beach](Images/ocean.png)
 
@@ -13,6 +13,10 @@ Six animated scenes drawn entirely with text characters, using WebGL2 shaders. E
 ![ASCII snow-capped Mount Fuji reflected in a lake](Images/Mountfuji.png)
 
 ![ASCII shrine stairway through a cedar forest](Images/Shrine.png)
+
+![ASCII Milky Way over a dark landscape](Images/Milky%20Way.png)
+
+![ASCII stag glowing in a moonlit forest](Images/Stage.png)
 
 ## Scenes
 
@@ -75,6 +79,23 @@ A mossy stone torii and shrine stairway climb through a dark cedar forest.
 - Click or tap to pause or resume
 - Press `F` to enter or exit fullscreen
 
+### Milky Way (`ascii-milky-way.html`)
+
+A star-filled Milky Way arches over a quiet nighttime landscape.
+
+- Animated stars, nebulae and atmospheric haze
+- A shimmering reflection across the water
+- Click or tap to pause or resume
+
+### Stag (`ascii_stag.html`)
+
+A luminous stag moves through a dark, misty forest.
+
+- Subtle breathing, head, ear and antler motion
+- Firefly-like light drifting from the stag
+- Animated stream, grass, roots and foreground foliage
+- Click or tap to pause or resume
+
 ## Run it
 
 No install or build step is needed. Download the project and open any of the HTML files in a recent version of Chrome, Edge, Firefox or Safari.
@@ -91,6 +112,7 @@ No install or build step is needed. Download the project and open any of the HTM
 | Double-click (Mountain Lake) | Enters or exits fullscreen |
 | Click or tap (Shrine Stairway) | Pauses or resumes the animation |
 | `F` (Shrine Stairway) | Enters or exits fullscreen |
+| Click or tap (Milky Way, Stag) | Pauses or resumes the animation |
 | Mouse or finger (Sakura) | Pushes petals aside and startles birds and butterflies |
 
 If your system is set to reduce motion, the scenes start paused. Press `Space` to play them.
