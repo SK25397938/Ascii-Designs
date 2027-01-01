@@ -11,7 +11,7 @@ p{color:#ccd;font:16px monospace;padding:24px}
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="ASCII art of the Milky Way crossing a deep blue night sky, with dark dust clouds over a glowing core"></canvas>
+<canvas id="c" aria-label="ASCII art of the Milky Way crossing a deep blue night sky, with drifting dust clouds and clouds slowly revolving around the glowing core"></canvas>
 <script>
 const cv = document.getElementById('c');
 const gl = cv.getContext('webgl2', {antialias:false});
@@ -57,7 +57,13 @@ void main(){
   vec2 q = d - vec2(340.0,181.0);
   float s = dot(q,A), n = dot(q,N);
   vec2 bp = vec2(s,n);
-  vec2 warp = vec2(fbm(bp*.022 + vec2(time*.018,0)), fbm(bp*.022 + 19.0 - vec2(0,time*.014))) - .5;
+  // clouds revolve very slowly around the core, on a tilted (elliptical) orbit
+  vec2 cbp = vec2(63.7,-26.2);
+  vec2 e = (bp - cbp)*vec2(1.0,2.0);
+  float a1 = time*.008, a2 = time*.005;
+  vec2 flow = cbp + mat2(cos(a1),sin(a1),-sin(a1),cos(a1))*e*vec2(1.0,.5);
+  vec2 slow = cbp + mat2(cos(a2),sin(a2),-sin(a2),cos(a2))*e*vec2(1.0,.5);
+  vec2 warp = vec2(fbm(bp*.022 + vec2(time*.005,0)), fbm(bp*.022 + 19.0 - vec2(0,time*.004))) - .5;
 
   vec3 c = mix(vec3(.050,.022,.105), vec3(.008,.014,.085), smoothstep(-120.0,120.0,n));
   c = mix(c, vec3(.020,.012,.055), smoothstep(380.0,20.0,d.x)*smoothstep(230.0,0.0,d.y));
@@ -70,7 +76,7 @@ void main(){
   c += vec3(.02,.26,.36)*spot(d, vec2(441,174), vec2(46,30));
   c += vec3(.00,.09,.24)*spot(d, vec2(540,200), vec2(210,130));
 
-  float cloud = fbm(bp*.032 + warp*2.4 + vec2(time*.012,0));
+  float cloud = fbm(flow*.032 + warp*2.4);
   float shine = .35 + 1.25*smoothstep(.30,.75,cloud);
   c += vec3(.25,.22,.46)*exp(-pow((n-6.0)/28.0,2.0))*along*shine*.7;
   c += vec3(1.08,.56,.28)*spot(d + warp*26.0, vec2(381,128), vec2(62,27))*shine;
@@ -83,24 +89,28 @@ void main(){
   float wid = 12.0 + 13.0*smoothstep(-390.0,-150.0,s) + 9.0*smoothstep(170.0,340.0,s)
             + 16.0*(noise(vec2(s*.028,3.0))-.45);
   float nn = n + warp.x*52.0 + 7.0*sin(s*.021) + 1.0 - 19.0*exp(-pow((s-45.0)/80.0,2.0))
-            + (fbm(bp*.09 + 5.0)-.5)*34.0;
+            + (fbm(slow*.09 + 5.0)-.5)*34.0;
   float env = 1.0 - smoothstep(.25,1.75,abs(nn)/wid);
-  float grain = fbm(bp*.058 + warp*3.6 + 41.0);
+  float grain = fbm(flow*.058 + warp*3.6 + 41.0);
   float dark = smoothstep(.55,.73, env*.50 + grain*.98 - .15) * step(.01,env);
   dark *= smoothstep(-430.0,-220.0,s)*.45 + .55;
-  float flecks = smoothstep(.60,.72,fbm(bp*.075 + 87.0)) * exp(-pow(n/58.0,2.0));
+  float flecks = smoothstep(.60,.72,fbm(slow*.075 + 87.0)) * exp(-pow(n/58.0,2.0));
   dark = max(dark, flecks*.8);
   vec3 soot = mix(vec3(.022,.018,.070), vec3(.075,.060,.170), smoothstep(.45,.75,grain));
-  float ridge = 1.0 - abs(fbm(bp*.085 + warp*5.0 + 13.0)*2.0 - 1.0);
+  float ridge = 1.0 - abs(fbm(flow*.085 + warp*5.0 + 13.0)*2.0 - 1.0);
   float vein = smoothstep(.86,.98,ridge) * exp(-pow(n/44.0,2.0));
   c *= 1.0 - .45*vein*(1.0-dark);
-  float wisp = fbm(bp*.13 + warp*6.0 + 61.0);
+  float wisp = fbm(flow*.13 + warp*6.0 + 61.0);
   c *= 1.0 + (wisp-.5)*.55*exp(-pow(n/75.0,2.0));
   c = mix(c, soot, dark*.93);
   float rim = dark*(1.0-dark)*4.0;
   c += vec3(.20,.11,.14)*rim*spot(d, vec2(370,148), vec2(150,55));
   c += vec3(.04,.08,.20)*rim*along*.6;
-  c += vec3(.05,.05,.12)*dark*smoothstep(.55,.80,fbm(bp*.16 + 29.0));
+  c += vec3(.05,.05,.12)*dark*smoothstep(.55,.80,fbm(flow*.16 + 29.0));
+
+  float er = length(e);
+  float arms = sin(2.0*atan(e.y,e.x+.001) + 5.0*log(er+8.0) - time*.05 + warp.x*3.0);
+  c *= 1.0 + .22*arms*smoothstep(8.0,45.0,er)*exp(-pow(er/190.0,2.0));
 
   float lum = dot(c, vec3(.3,.59,.11));
   float flick = noise(id*.45 + vec2(time*.45,-time*.2));
@@ -140,6 +150,15 @@ void main(){
     vec3 tint = hash(gp+5.0) > .75 ? vec3(1.0,.83,.66) : vec3(.74,.85,1.0);
     if(k.x + k.y < .5){ ink = mix(ink, tint, tw); g = 5.0; }
     else if(hash(gp+21.0) > .6 && k.x + k.y < 1.5){ ink = mix(ink, tint, tw*.55); g = k.x > .5 ? 2.0 : 1.0; }
+  }
+
+  // the centre glows softly
+  vec2 core = vec2(384.0,128.0);
+  if(length(d-core) < 60.0){
+    float pulse = .80 + .20*sin(time*1.3);
+    float halo = spot(d, core, vec2(26,15))*pulse;
+    ink = min(ink + vec3(.30,.22,.10)*halo, vec3(1));
+    bg += vec3(.22,.15,.06)*halo;
   }
 
   float a = texelFetch(atlas, ivec2(int(g)*int(cell.x),0) + ivec2(frac_*cell), 0).a;

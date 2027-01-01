@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Moon</title>
+<style>
+html,body{margin:0;height:100%;background:#03060b;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+p{color:#ccd;font:16px monospace;padding:24px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="ASCII art of a gibbous moon among dark blue night clouds"></canvas>
+<script>
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', {antialias:false});
+const fail = m => document.body.innerHTML = '<p>' + m + '</p>';
+const VS = `#version 300 es
+void main(){ gl_Position = vec4(vec2((gl_VertexID<<1)&2, gl_VertexID&2)*2.0-1.0, 0, 1); }`;
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 res, cell;
+uniform float sc, time;
+uniform sampler2D atlas;
+out vec4 col;
+float hash(vec2 p){
+  vec3 q = fract(vec3(p.xyx)*.1031);
+  q += dot(q, q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.0),f.x), f.y);
+}
+float fbm(vec2 p){
+  float v=0.0, a=.5;
+  for(int i=0;i<6;i++){ v+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.3; a*=.52; }
+  return v;
+}
+// soft elliptical patch, used for the lunar seas
+float blob(vec2 p, vec2 c, vec2 r){ vec2 q=(p-c)/r; return exp(-dot(q,q)*dot(q,q)); }
+float craters(vec2 p, float density){
+  vec2 i=floor(p), f=fract(p);
+  float v=0.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 g=vec2(x,y), k=i+g;
+    if(hash(k+4.0)>density) continue;
+    float r=.18+.32*hash(k+9.0);
+    float d=length(g+vec2(hash(k),hash(k+2.0))-f)/r;
+    float rim=exp(-pow((d-1.0)*4.0,2.0));
+    float pit=1.0-smoothstep(.4,1.0,d);
+    v+=rim*.6-pit*.35;
+  }
+  return v;
+}
+void main(){
+  vec2 id = floor(vec2(gl_FragCoord.x, res.y-gl_FragCoord.y)/cell);
+  vec2 fr = fract(vec2(gl_FragCoord.x, res.y-gl_FragCoord.y)/cell);
+  vec2 d = ((id+.5)*cell - res*.5)/sc;   // picture units, moon at the middle
+  float h = hash(id);
+
+  // sky
+  vec2 drift = vec2(time*.9, time*.12);
+  vec2 cp = (d - drift)*vec2(.011,.017);
+  vec2 w = vec2(fbm(cp*1.4), fbm(cp*1.4+11.0)) - .5;
+  float cl = fbm(cp + w*1.8);
+  float fine = fbm(cp*4.0 + w*4.0 + 30.0);
+  float near = exp(-pow(length(d*vec2(.8,1.0))/135.0,2.0));
+  float body = smoothstep(.40,.78,cl + (fine-.5)*.35);
+  vec3 c = vec3(.006,.010,.018);
+  c += vec3(.012,.040,.068)*near;
+  c += body*(vec3(.018,.032,.048) + vec3(.045,.105,.150)*near);
+  c += vec3(.035,.022,.014)*body*blob(d, vec2(-200,-120), vec2(110,80));
+  c += vec3(.028,.018,.016)*body*blob(d, vec2(210,130), vec2(110,80));
+  c += vec3(.10,.13,.17)*exp(-max(length(d)-62.0,0.0)/13.0)*(.5+body);
+
+  // moon
+  vec2 m = d/63.0;
+  float r2 = dot(m,m);
+  float moonA = 0.0;
+  if(r2 < 1.06){
+    float z = sqrt(max(1.0-r2,0.0));
+    vec2 sp = m/(.55+.45*z);           // wrap detail around the sphere
+    vec2 wp = sp + (vec2(fbm(sp*4.0), fbm(sp*4.0+5.0))-.5)*.30;
+    float sea = 0.0;
+    sea = max(sea, blob(wp, vec2(.40,.38), vec2(.20,.28)));
+    sea = max(sea, blob(wp, vec2(.52,.08), vec2(.25,.17))*.9);
+    sea = max(sea, blob(wp, vec2(-.58,.08), vec2(.28,.34))*.85);
+    sea = max(sea, blob(wp, vec2(-.20,.20), vec2(.27,.20))*.75);
+    sea = max(sea, blob(wp, vec2(.20,-.30), vec2(.30,.20))*.7);
+    sea = max(sea, blob(wp, vec2(-.15,-.12), vec2(.22,.18))*.6);
+    float rough = fbm(sp*9.0);
+    float alb = .82 + (rough-.5)*.55 + (fbm(sp*26.0)-.5)*.30;
+    alb -= sea*(.36 + .12*(rough-.5));
+    float cr = craters(sp*7.0, .45)*.6 + craters(sp*17.0, .6)*.45;
+    alb += cr*.22;
+    alb += .30*blob(sp, vec2(-.02,.72), vec2(.07,.07));
+    float ray = fbm(vec2(atan(sp.y-.72, sp.x+.02)*9.0, 2.0));
+    alb += smoothstep(.55,.75,ray)*exp(-length(sp-vec2(-.02,.72))*2.2)*.22;
+
+    // phase: the upper left is in shadow
+    vec2 u = vec2(.80,.60);
+    float a = dot(m,u), b = dot(m, vec2(-u.y,u.x));
+    float t = a + .80*sqrt(max(1.0-b*b,0.0)) + (fbm(sp*13.0)-.5)*.16 + cr*.07;
+    float lit = smoothstep(-.03,.34,t);
+    float limb = .74 + .26*pow(z,.5);
+    vec3 moon = vec3(.94,.95,.96)*alb*limb*lit;
+    moon *= 1.0 + cr*(1.0-smoothstep(.1,.6,t))*.9;
+    // warm rim along the bottom
+    moon = mix(moon, moon*vec3(1.14,.93,.66), smoothstep(.55,.98,m.y)*smoothstep(.6,1.0,sqrt(r2)));
+    moon += c*(1.0-lit);
+    moonA = (1.0-smoothstep(.975,1.012,sqrt(r2)))*smoothstep(-.10,.06,t);
+    c = mix(c, moon, moonA);
+  }
+  // thin cloud passing in front, mostly over the left side
+  float veil = smoothstep(.50,.80,fbm((d-drift*1.6)*vec2(.016,.032) + w*1.5 + 70.0));
+  veil *= .18 + .70*blob(d, vec2(-68,5), vec2(45,55));
+  c = mix(c, vec3(.030,.062,.090), veil*.75);
+  c += (h-.5)*.012;
+  c = max(c, 0.0);
+
+  float lum = dot(c, vec3(.3,.59,.11));
+  float v = lum + (h-.5)*.10;
+  float g = v>.78 ? 7.0 : v>.62 ? 9.0 : v>.48 ? 6.0 : v>.34 ? 5.0 : v>.22 ? 4.0 : v>.13 ? 3.0 : v>.065 ? 2.0 : h>.5 ? 1.0 : 0.0;
+  vec3 ink = min(c*1.28 + .018, vec3(1)), bg = c*.82;
+
+  // a few faint stars in the clear gaps
+  if(hash(id+31.7) > .9992 && body < .3 && r2 > 1.5){
+    float tw = .6+.4*sin(time*(.7+h*2.0)+h*40.0);
+    ink = mix(ink, vec3(.75,.82,.95), .5*tw); g = 1.0;
+  }
+
+  float al = texelFetch(atlas, ivec2(int(g)*int(cell.x),0) + ivec2(fr*cell), 0).a;
+  float vig = 1.0 - .40*smoothstep(.35,.85,length((id+.5)*cell/res-.5));
+  col = vec4(mix(bg, ink, al)*vig, 1);
+}`;
+
+if (!gl) fail('This needs WebGL2. Open it in a recent Chrome, Edge, Firefox or Safari.');
+else {
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(sh));
+    gl.attachShader(prog, sh);
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog, n);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const W = cv.width = Math.max(1, Math.round(cv.clientWidth*dpr)), H = cv.height = Math.max(1, Math.round(cv.clientHeight*dpr));
+    const cw = Math.max(3, Math.round(2.2*dpr)), ch = Math.round(cw*1.3);
+    const glyphs = [' ','·','-','~','+','*','%','@','a','e'];
+    const a = document.createElement('canvas'); a.width = cw*glyphs.length; a.height = ch;
+    const x = a.getContext('2d');
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `bold ${ch}px Consolas, Menlo, monospace`;
+    glyphs.forEach((g,i) => x.fillText(g, i*cw+cw/2, ch/2, cw));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    gl.viewport(0,0,W,H);
+    gl.uniform2f(U('res'),W,H); gl.uniform2f(U('cell'),cw,ch);
+    gl.uniform1f(U('sc'), Math.min(Math.max(W/460, H/304), W/180, H/180));
+  }
+  addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(function frame(now) {
+    gl.uniform1f(U('time'), 10 + now/1000);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    requestAnimationFrame(frame);
+  });
+}
+</script>
+</body>
+</html>

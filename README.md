@@ -1,6 +1,6 @@
 # ASCII Designs
 
-Eight animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+Nine animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
 ![ASCII ocean waves washing onto a beach](Images/ocean.png)
 
@@ -17,6 +17,8 @@ Eight animated scenes drawn entirely with text characters, using WebGL2 shaders.
 ![ASCII Milky Way over a dark landscape](Images/Milky%20Way.png)
 
 ![ASCII stag glowing in a moonlit forest](Images/Stage.png)
+
+![ASCII gibbous moon among dark blue night clouds](Images/Moon.png)
 
 ## Scenes
 
@@ -84,6 +86,8 @@ A mossy stone torii and shrine stairway climb through a dark cedar forest.
 A star-filled Milky Way arches over a quiet nighttime landscape.
 
 - Animated stars, nebulae and atmospheric haze
+- Slowly revolving dust clouds with subtle spiral-arm detail
+- A softly pulsing glow at the galactic core
 - A shimmering reflection across the water
 - Click or tap to pause or resume
 
@@ -95,6 +99,13 @@ A luminous stag moves through a dark, misty forest.
 - Firefly-like light drifting from the stag
 - Animated stream, grass, roots and foreground foliage
 - Click or tap to pause or resume
+
+### Moon (`ascii_moon.html`)
+
+A gibbous moon hangs among dark blue night clouds.
+
+- Animated cloud layers and moon shading
+- Text-character rendering with a soft atmospheric glow
 
 ## Run it
 
@@ -132,13 +143,19 @@ Ascii Designs/
 ├── ascii_autumn_lake.html
 ├── ascii-mountain-lake.html
 ├── ascii_shrine_stairs.html
+├── ascii-milky-way.html
+├── ascii_moon.html
+├── ascii_stag.html
 └── Images/
     ├── ocean.png
     ├── Sakura.png
     ├── Aurora.png
     ├── Autumn.png
     ├── Mountfuji.png
-    └── Shrine.png
+    ├── Shrine.png
+    ├── Milky Way.png
+    ├── Stage.png
+    └── Moon.png
 ```
 
 ## Built with
