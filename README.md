@@ -1,10 +1,8 @@
 # ASCII Designs
 
-Nine animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
+Eleven animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
 ![ASCII ocean waves washing onto a beach](Images/ocean.png)
-
-![ASCII cherry blossom tree on a hill with a distant pagoda](Images/Sakura.png)
 
 ![ASCII northern lights over a dark shoreline and water](Images/Aurora.png)
 
@@ -32,17 +30,6 @@ Waves run up a sandy beach and drain back.
 - Crabs and shells on the sand
 - Wave sounds that rise and fall with each wave
 
-### Sakura (`ascii_sakura.html`)
-
-A cherry blossom tree stands on a small hill in daylight.
-
-- Swaying branches and falling petals that settle on the ground
-- Birds that land on the canopy and fly off again
-- Butterflies wandering between the flowers
-- Distant blossom trees, scattered differently on each reload
-- A five-storey Japanese pagoda on a faraway ridge
-- Drifting clouds and a soft wind sound
-
 ### Aurora (`ascii-aurora.html`)
 
 The northern lights drift over a dark shoreline.
@@ -52,6 +39,31 @@ The northern lights drift over a dark shoreline.
 - A subtle reflection on the rippling water
 - Small warm lights flickering on the shore
 - A sailing boat with a lantern that passes by now and then
+
+### Floating Stones (`ascii-floating-stones.html`)
+
+Standing stones float above a misty mountain valley.
+
+- Animated mist, water and falling droplets
+- Click or tap to pause or resume
+- Double-click to enter or exit fullscreen
+
+### Forest Pool (`ascii-forest-pool.html`)
+
+A rocky pool and stream wind through an autumn pine forest.
+
+- Animated stream, ripples and falling leaves
+- Click or tap to pause or resume
+- Double-click to enter or exit fullscreen
+
+### Forest Portal (`ascii-forest-portal.html`)
+
+A glowing ring portal illuminates a forest gorge, bridge and pond.
+
+- Pulsing portal light and animated water
+- Torches, boat and drifting atmospheric particles
+- Click or tap to pause or resume
+- Double-click to enter or exit fullscreen
 
 ### Autumn Lake (`ascii_autumn_lake.html`)
 
@@ -115,7 +127,7 @@ No install or build step is needed. Download the project and open any of the HTM
 
 | Action | Effect |
 | --- | --- |
-| **Unmute sound** button (Ocean Surf, Sakura) | Turns the audio on or off (it starts muted) |
+| **Unmute sound** button (Ocean Surf) | Turns the audio on or off (it starts muted) |
 | `Space` | Pauses or resumes the animation |
 | Click or tap (Aurora) | Pauses or resumes the animation |
 | Click or tap (Autumn Lake) | Pauses or resumes the animation |
@@ -123,8 +135,8 @@ No install or build step is needed. Download the project and open any of the HTM
 | Double-click (Mountain Lake) | Enters or exits fullscreen |
 | Click or tap (Shrine Stairway) | Pauses or resumes the animation |
 | `F` (Shrine Stairway) | Enters or exits fullscreen |
-| Click or tap (Milky Way, Stag) | Pauses or resumes the animation |
-| Mouse or finger (Sakura) | Pushes petals aside and startles birds and butterflies |
+| Click or tap (Milky Way, Stag, Floating Stones, Forest Pool, Forest Portal) | Pauses or resumes the animation |
+| Double-click (Floating Stones, Forest Pool, Forest Portal) | Enters or exits fullscreen |
 
 If your system is set to reduce motion, the scenes start paused. Press `Space` to play them.
 
@@ -138,8 +150,10 @@ In `ascii_surf.html`, change `const DAY = 120` to set how many seconds one full 
 Ascii Designs/
 ├── README.md
 ├── ascii_surf.html
-├── ascii_sakura.html
 ├── ascii-aurora.html
+├── ascii-floating-stones.html
+├── ascii-forest-pool.html
+├── ascii-forest-portal.html
 ├── ascii_autumn_lake.html
 ├── ascii-mountain-lake.html
 ├── ascii_shrine_stairs.html
@@ -148,14 +162,16 @@ Ascii Designs/
 ├── ascii_stag.html
 └── Images/
     ├── ocean.png
-    ├── Sakura.png
     ├── Aurora.png
     ├── Autumn.png
     ├── Mountfuji.png
     ├── Shrine.png
     ├── Milky Way.png
     ├── Stage.png
-    └── Moon.png
+    ├── Moon.png
+    ├── Forest.png
+    ├── Pool.png
+    └── Stone.png
 ```
 
 ## Built with
