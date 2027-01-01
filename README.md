@@ -2,21 +2,27 @@
 
 Eleven animated scenes drawn entirely with text characters, using WebGL2 shaders. Each one is a single HTML file.
 
-![ASCII ocean waves washing onto a beach](Images/ocean.png)
+![ASCII ocean waves washing onto a beach](./Images/ocean.png)
 
-![ASCII northern lights over a dark shoreline and water](Images/Aurora.png)
+![ASCII northern lights over a dark shoreline and water](./Images/Aurora.png)
 
-![ASCII golden autumn tree standing in a dark lake at night, with leaves falling onto the water](Images/Autumn.png)
+![ASCII golden autumn tree standing in a dark lake at night, with leaves falling onto the water](./Images/Autumn.png)
 
-![ASCII snow-capped Mount Fuji reflected in a lake](Images/Mountfuji.png)
+![ASCII snow-capped Mount Fuji reflected in a lake](./Images/Mountfuji.png)
 
-![ASCII shrine stairway through a cedar forest](Images/Shrine.png)
+![ASCII shrine stairway through a cedar forest](./Images/Shrine.png)
 
-![ASCII Milky Way over a dark landscape](Images/Milky%20Way.png)
+![ASCII Milky Way over a dark landscape](./Images/Milky%20Way.png)
 
-![ASCII stag glowing in a moonlit forest](Images/Stage.png)
+![ASCII stag glowing in a moonlit forest](./Images/Stage.png)
 
-![ASCII gibbous moon among dark blue night clouds](Images/Moon.png)
+![ASCII gibbous moon among dark blue night clouds](./Images/Moon.png)
+
+![ASCII floating standing stones in a misty mountain valley](./Images/Stone.png)
+
+![ASCII rocky pool and stream in an autumn pine forest](./Images/Pool.png)
+
+![ASCII glowing portal in a forest gorge](./Images/Forest.png)
 
 ## Scenes
 
