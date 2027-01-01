@@ -59,6 +59,16 @@ void main(){
   // stream runs down and to the right
   vec2 run = p - vec2(70.0,38.0)*time;
   off = off*water + vec2(sin(run.y*.14 + sin(run.x*.06)*2.0), sin(run.x*.11 + sin(run.y*.09)*2.0))*3.0*flow;
+  // wind: only foliage moves (greens and autumn reds); rocks and water stay put
+  vec3 around = textureLod(scene, uv, 3.5).rgb;
+  float top = max(around.r, around.g);
+  float leaf = smoothstep(.28,.55,(top-around.b)/max(top,.06)) * (1.0-smoothstep(0.0,.3,water+flow)) * motion;
+  // gusts travel left to right and swell and fade
+  float gust = .65 + .35*sin(time*.55 - p.x*.0028)*sin(time*.23 - p.x*.0011 + 1.7);
+  float phase = sin(p.x*.011 + p.y*.007)*2.0 + sin(p.y*.017 - p.x*.005)*1.5;
+  vec2 sway = vec2(sin(time*1.4 - p.x*.006 + phase), .3*sin(time*1.9 + phase*1.3))*6.0;
+  vec2 flutter = vec2(sin(time*4.3 + p.y*.09 + phase), sin(time*3.7 + p.x*.08))*1.3;
+  off += (sway + flutter)*gust*leaf;
   vec2 suv = uv + off/vec2(2576.0,1449.0);
 
   float lod = max(log2(cell.x/(pic.x*s) * float(textureSize(scene,0).x)), 0.0);
